@@ -324,7 +324,6 @@ html, body {
 .wifi-qr .pw { font-family: ui-monospace, monospace; font-size: 15px; word-break: break-all; }
 
 /* Agenda : 7 jours */
-.page.agenda { padding: var(--gap); }
 .agenda-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 100%; }
 .agenda-day { background: var(--card); border-radius: 14px; padding: 10px 8px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; min-width: 0; }
 .agenda-day.is-today { outline: 2px solid var(--accent); }
