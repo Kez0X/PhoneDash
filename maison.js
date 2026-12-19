@@ -33,7 +33,7 @@
     if (r.error) { el.innerHTML = `<span class="small muted">${esc(r.error)}</span>`; return; }
     if (!r.ok.length) { el.innerHTML = `<span class="small muted">Aucun dans l'année</span>`; return; }
     el.className = "list";
-    el.innerHTML = r.ok.slice(0, 4).map((b) => {
+    el.innerHTML = r.ok.slice(0, 3).map((b) => {
       const n = daysUntil(b.date);
       return `<div class="row ${n <= 7 ? "soon" : ""}"><span>${esc(b.title)}</span><span class="small muted">${when(n)} · ${dayFmt.format(new Date(b.date + "T12:00:00"))}</span></div>`;
     }).join("");
