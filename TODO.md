@@ -4,11 +4,11 @@ Liste établie le 19 décembre 2026, pour la session de l'après-midi.
 
 ## Avant tout (5 min, côté Luka)
 - [ ] **Réduire les droits de l'app PhoneDash sur la Freebox** : Freebox OS → Paramètres de la Freebox → Gestion des accès → onglet Applications → PhoneDash → tout décocher (TV, enregistrements, fichiers, contacts, appels, VM, téléchargements). Le tableau de bord n'en a pas besoin.
-- [ ] Fermer et rouvrir l'app « Dashboard » sur le téléphone du bureau pour prendre la dernière version, et vérifier l'affichage en plein écran.
+- [x] Fermer et rouvrir l'app « Dashboard » sur le téléphone du bureau pour prendre la dernière version, et vérifier l'affichage en plein écran.
 - [ ] Renommer dans Freebox OS les deux « Fire TV Stick » (salon / chambre).
 
 ## Tableau de bord
-- [ ] Écran : MacroDroid (gratuit) → luminosité au minimum à 22 h, normale à 7 h, et réveil d'un geste devant le capteur de proximité. L'écran du Poco est un LCD : le noir du mode nuit éclaire encore un peu.
+- [x] Écran selon la présence (Pixel de Luka ou iPhone d'Alexandrine sur le Wi-Fi) + MacroDroid : Matin 7 h, Nuit 22 h à 1 %, Passage la nuit (100 % 5 min), Retour maison. Verrouillage retiré, apps sensibles désinstallées.
 - [x] Défilement automatique : sauter la page Trafic quand il n'y a aucune alerte.
 - [x] Agenda : trait de l'heure actuelle + « Prochain » rendez-vous sur l'Accueil.
 - [x] Défilement toutes les 30 s.
