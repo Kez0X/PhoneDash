@@ -250,3 +250,29 @@ html, body {
   font-size: 14px;
 }
 .actions button.primary { background: var(--accent); color: #0b0d12; border-color: var(--accent); font-weight: 600; }
+
+/* Rappels */
+.reminders { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.reminder { font-size: 13px; padding: 5px 8px; border-radius: 8px; background: #10141d; border: 1px solid var(--line); }
+.reminder.urgent { border-color: #6b4a1f; color: var(--warm); }
+
+/* Repas : accueil */
+.today-meal { display: flex; flex-direction: column; gap: 4px; justify-content: center; flex: 1; }
+.tm-name { font-size: 18px; font-weight: 600; color: var(--text); line-height: 1.25; }
+.tm-next { margin-top: 6px; }
+
+/* Repas : page */
+.repas-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; flex: 1; min-height: 0; }
+.repas-col { display: flex; flex-direction: column; min-height: 0; }
+.week-menu { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--text); overflow-y: auto; }
+.wm-row { display: grid; grid-template-columns: 38px 1fr; gap: 8px; padding: 4px 6px; border-radius: 8px; }
+.wm-row.today { background: #10141d; border: 1px solid var(--line); }
+.wm-row.today .wm-day { color: var(--accent); }
+.wm-day { color: var(--muted); }
+.shop-list { list-style: none; overflow-y: auto; font-size: 14px; }
+.shop-list li { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
+.shop-list .box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--muted); display: grid; place-items: center; font-size: 11px; flex: none; }
+.shop-list .label { flex: 1; }
+.shop-list .qty { color: var(--muted); font-size: 12px; }
+.shop-list li.done { opacity: .4; }
+.shop-list li.done .box { background: #5fd38d; border-color: #5fd38d; color: #0b0d12; }

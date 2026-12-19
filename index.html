@@ -17,6 +17,7 @@
       <section class="card clock">
         <div id="time" class="time">--:--</div>
         <div id="date" class="date"></div>
+        <div id="reminders" class="reminders"></div>
       </section>
 
       <section class="card weather">
@@ -46,8 +47,8 @@
       </section>
 
       <section class="card today">
-        <header class="card-title">Repas du jour</header>
-        <div class="placeholder">Bientôt : tes recettes</div>
+        <header class="card-title">Ce soir</header>
+        <div id="today-meal" class="today-meal muted">—</div>
       </section>
     </main>
 
@@ -65,8 +66,16 @@
     <!-- ===================== Page 3 : Repas ===================== -->
     <main class="page single" data-title="Repas">
       <section class="card full">
-        <header class="card-title">Repas de la semaine & courses</header>
-        <div class="placeholder">Bientôt : menus de la semaine et liste de courses</div>
+        <div class="repas-cols">
+          <div class="repas-col">
+            <header class="card-title">Menu de la semaine</header>
+            <div id="week-menu" class="week-menu muted">—</div>
+          </div>
+          <div class="repas-col">
+            <header class="card-title" id="shop-title">Courses</header>
+            <ul id="shop-list" class="shop-list"></ul>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -92,5 +101,8 @@
   <script src="config.js"></script>
   <script src="app.js"></script>
   <script src="tcl.js"></script>
+  <script src="reminders.js"></script>
+  <script src="../PrepMyMeal/core.js"></script>
+  <script src="repas.js"></script>
 </body>
 </html>
