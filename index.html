@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <title>PhoneDash</title>
+</head>
+<body>
+  <main class="grid">
+    <!-- Horloge -->
+    <section class="card clock">
+      <div id="time" class="time">--:--</div>
+      <div id="date" class="date"></div>
+    </section>
+
+    <!-- Météo -->
+    <section class="card weather">
+      <header class="card-title" id="weather-place">Météo</header>
+      <div class="weather-now">
+        <span id="w-icon" class="w-icon">·</span>
+        <span id="w-temp" class="w-temp">--°</span>
+        <div class="w-meta">
+          <div id="w-label"></div>
+          <div id="w-extra" class="muted"></div>
+        </div>
+      </div>
+      <div id="w-hours" class="w-hours"></div>
+      <div id="w-days" class="w-days"></div>
+    </section>
+
+    <!-- Repas de la semaine (PrepMyMeal, à brancher) -->
+    <section class="card meals">
+      <header class="card-title">Repas du jour</header>
+      <div id="meals-body" class="placeholder">Bientôt relié à PrepMyMeal</div>
+    </section>
+
+    <!-- Courses (PrepMyMeal, à brancher) -->
+    <section class="card shopping">
+      <header class="card-title">Courses</header>
+      <div id="shopping-body" class="placeholder">Bientôt relié à PrepMyMeal</div>
+    </section>
+  </main>
+
+  <div id="status" class="status"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

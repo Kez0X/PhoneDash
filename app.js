@@ -1,0 +1,144 @@
+(() => {
+  const cfg = window.DASH_CONFIG;
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- Horloge ----------
+  const timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: cfg.timezone });
+  const dateFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: cfg.timezone });
+
+  function tickClock() {
+    const now = new Date();
+    $("time").textContent = timeFmt.format(now);
+    $("date").textContent = dateFmt.format(now);
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  // ---------- Météo (Open-Meteo, gratuit, sans clé) ----------
+  // Codes WMO -> [libellé, icône jour, icône nuit]
+  const WMO = {
+    0: ["Ciel dégagé", "☀️", "🌙"],
+    1: ["Plutôt dégagé", "🌤️", "🌙"],
+    2: ["Partiellement nuageux", "⛅", "☁️"],
+    3: ["Couvert", "☁️", "☁️"],
+    45: ["Brouillard", "🌫️", "🌫️"],
+    48: ["Brouillard givrant", "🌫️", "🌫️"],
+    51: ["Bruine légère", "🌦️", "🌧️"],
+    53: ["Bruine", "🌦️", "🌧️"],
+    55: ["Bruine forte", "🌧️", "🌧️"],
+    56: ["Bruine verglaçante", "🌧️", "🌧️"],
+    57: ["Bruine verglaçante", "🌧️", "🌧️"],
+    61: ["Pluie faible", "🌦️", "🌧️"],
+    63: ["Pluie", "🌧️", "🌧️"],
+    65: ["Forte pluie", "🌧️", "🌧️"],
+    66: ["Pluie verglaçante", "🌧️", "🌧️"],
+    67: ["Pluie verglaçante", "🌧️", "🌧️"],
+    71: ["Neige faible", "🌨️", "🌨️"],
+    73: ["Neige", "🌨️", "🌨️"],
+    75: ["Forte neige", "❄️", "❄️"],
+    77: ["Grains de neige", "🌨️", "🌨️"],
+    80: ["Averses", "🌦️", "🌧️"],
+    81: ["Averses", "🌧️", "🌧️"],
+    82: ["Fortes averses", "⛈️", "⛈️"],
+    85: ["Averses de neige", "🌨️", "🌨️"],
+    86: ["Averses de neige", "🌨️", "🌨️"],
+    95: ["Orage", "⛈️", "⛈️"],
+    96: ["Orage et grêle", "⛈️", "⛈️"],
+    99: ["Orage et grêle", "⛈️", "⛈️"],
+  };
+  const wmo = (code, isDay = 1) => {
+    const w = WMO[code] || ["—", "·", "·"];
+    return { label: w[0], icon: isDay ? w[1] : w[2] };
+  };
+
+  const dayFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone: cfg.timezone });
+
+  async function loadWeather() {
+    const params = new URLSearchParams({
+      latitude: cfg.latitude,
+      longitude: cfg.longitude,
+      timezone: cfg.timezone,
+      current: "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m",
+      hourly: "temperature_2m,weather_code,precipitation_probability,is_day",
+      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+      forecast_days: "4",
+    });
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+    if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+    const d = await res.json();
+
+    // Maintenant
+    const c = d.current;
+    const now = wmo(c.weather_code, c.is_day);
+    $("weather-place").textContent = `Météo · ${cfg.place}`;
+    $("w-icon").textContent = now.icon;
+    $("w-temp").textContent = `${Math.round(c.temperature_2m)}°`;
+    $("w-label").textContent = now.label;
+    $("w-extra").textContent =
+      `Ressenti ${Math.round(c.apparent_temperature)}° · Vent ${Math.round(c.wind_speed_10m)} km/h`;
+
+    // Prochaines heures (toutes les 2 h, 6 créneaux)
+    const h = d.hourly;
+    const nowIso = c.time.slice(0, 13); // "YYYY-MM-DDTHH"
+    let start = h.time.findIndex((t) => t.slice(0, 13) === nowIso);
+    if (start < 0) start = 0;
+    const hours = [];
+    for (let i = start + 1; hours.length < 6 && i < h.time.length; i += 2) {
+      const w = wmo(h.weather_code[i], h.is_day[i]);
+      const rain = h.precipitation_probability[i];
+      hours.push(`
+        <div>
+          <div class="muted">${h.time[i].slice(11, 13)}h</div>
+          <div class="h-icon">${w.icon}</div>
+          <div>${Math.round(h.temperature_2m[i])}°</div>
+          <div class="h-rain">${rain >= 20 ? rain + "%" : ""}</div>
+        </div>`);
+    }
+    $("w-hours").innerHTML = hours.join("");
+
+    // Jours
+    const dl = d.daily;
+    $("w-days").innerHTML = dl.time.map((t, i) => {
+      const w = wmo(dl.weather_code[i]);
+      const name = i === 0 ? "Auj." : dayFmt.format(new Date(t + "T12:00:00"));
+      const rain = dl.precipitation_probability_max[i];
+      return `
+        <div class="day">
+          <span class="d-name">${name}</span>
+          <span>${w.icon}</span>
+          <span class="d-rain">${rain >= 20 ? "💧" + rain + "%" : ""}</span>
+          <span class="d-temps"><span class="d-min">${Math.round(dl.temperature_2m_min[i])}°</span> / ${Math.round(dl.temperature_2m_max[i])}°</span>
+        </div>`;
+    }).join("");
+  }
+
+  async function refreshWeather() {
+    try {
+      await loadWeather();
+      setStatus(`Météo mise à jour à ${timeFmt.format(new Date())}`);
+    } catch (e) {
+      setStatus(`Météo indisponible (${e.message}), nouvel essai bientôt`);
+    }
+  }
+  refreshWeather();
+  setInterval(refreshWeather, cfg.weatherRefreshMinutes * 60 * 1000);
+
+  function setStatus(msg) { $("status").textContent = msg; }
+
+  // ---------- Garder l'écran allumé tant que la page est affichée ----------
+  async function keepAwake() {
+    try {
+      if ("wakeLock" in navigator) await navigator.wakeLock.request("screen");
+    } catch { /* refusé (pas de HTTPS ou batterie faible) : pas grave */ }
+  }
+  keepAwake();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") { keepAwake(); refreshWeather(); }
+  });
+
+  // Recharger la page une fois par jour (vers 4 h) pour récupérer les mises à jour
+  setInterval(() => {
+    const n = new Date();
+    if (n.getHours() === 4 && n.getMinutes() === 0) location.reload();
+  }, 60 * 1000);
+})();

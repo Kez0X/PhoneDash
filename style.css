@@ -1,0 +1,130 @@
+:root {
+  --bg: #0b0d12;
+  --card: #151924;
+  --line: #232a3a;
+  --text: #e8ecf4;
+  --muted: #8b93a7;
+  --accent: #7aa2ff;
+  --warm: #ffb86b;
+  --gap: 10px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.grid {
+  height: 100vh;
+  height: 100dvh;
+  padding: var(--gap);
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: 1fr 1.35fr 1fr;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "clock   weather shopping"
+    "meals   weather shopping";
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 14px;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.card-title {
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.muted { color: var(--muted); }
+
+.placeholder {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+
+/* Horloge */
+.clock { grid-area: clock; justify-content: center; }
+.time {
+  font-size: 64px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+}
+.date { margin-top: 6px; color: var(--muted); font-size: 15px; text-transform: capitalize; }
+
+/* Météo */
+.weather { grid-area: weather; }
+.weather-now { display: flex; align-items: center; gap: 12px; }
+.w-icon { font-size: 48px; line-height: 1; }
+.w-temp { font-size: 52px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.w-meta { font-size: 14px; line-height: 1.4; }
+
+.w-hours {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin: 12px 0 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  font-size: 12px;
+}
+.w-hours .h-icon { font-size: 18px; margin: 2px 0; }
+.w-hours .h-rain { color: var(--accent); font-size: 11px; min-height: 13px; }
+
+.w-days { display: flex; flex-direction: column; gap: 4px; font-size: 13px; flex: 1; justify-content: space-around; }
+.day { display: grid; grid-template-columns: 44px 24px 1fr auto; align-items: center; gap: 8px; }
+.day .d-name { color: var(--muted); text-transform: capitalize; }
+.day .d-rain { color: var(--accent); font-size: 11px; text-align: right; }
+.day .d-temps { font-variant-numeric: tabular-nums; }
+.day .d-min { color: var(--muted); }
+
+.meals { grid-area: meals; }
+.shopping { grid-area: shopping; }
+
+.status {
+  position: fixed;
+  right: 14px;
+  bottom: 4px;
+  font-size: 10px;
+  color: var(--muted);
+  opacity: .6;
+}
+
+/* Écran en portrait : on empile */
+@media (orientation: portrait) {
+  html, body { overflow: auto; }
+  .grid {
+    height: auto;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    grid-template-areas: "clock" "weather" "meals" "shopping";
+  }
+  .card { min-height: 140px; }
+}
