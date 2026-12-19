@@ -7,7 +7,8 @@ window.DASH_CONFIG = {
   weatherRefreshMinutes: 15,
 
   tcl: {
-    baseUrl: "https://data.grandlyon.com/siri-lite/2.0",
+    baseUrl: "https://data.grandlyon.com/siri-lite/2.0",          // temps réel bus (SIRI Lite)
+    wsUrl: "https://data.grandlyon.com/fr/datapusher/ws/rdata",   // alertes trafic
     // Lignes dont on surveille l'état
     lines: [
       { id: "B", label: "B", kind: "metro" },

@@ -48,49 +48,49 @@
 
   class NeedsSetup extends Error {}
 
-  async function api(path, params = {}) {
+  async function api(path, params = {}, base = cfg.baseUrl) {
     const auth = authHeader();
     if (!auth) throw new NeedsSetup("Identifiants manquants");
     const qs = new URLSearchParams(params).toString();
-    const res = await fetch(`${cfg.baseUrl}/${path}${qs ? "?" + qs : ""}`, {
+    const res = await fetch(`${base}/${path}${qs ? "?" + qs : ""}`, {
       headers: { Authorization: auth, Accept: "application/json" },
     });
-    if (res.status === 401 || res.status === 403) throw new Error("Accès refusé (accès TCL pas encore accordé ?)");
+    if (res.status === 401 || res.status === 403) throw new Error("Identifiant ou mot de passe refusé par data.grandlyon");
     if (!res.ok) throw new Error(`Erreur ${res.status}`);
     return res.json();
   }
 
   // ---------- Alertes trafic ----------
-  function parseSituations(json) {
-    const deliveries = arr(json?.Siri?.ServiceDelivery?.SituationExchangeDelivery);
-    const situations = deliveries.flatMap((d) => arr(d?.Situations?.PtSituationElement));
-    const now = Date.now();
+  // Jeu de données "Alertes trafic TCL (v2)" : tcl_sytral.tclalertetrafic_2
+  // Champs : type, cause, debut, fin ("YYYY-MM-DD HH:MM:SS", heure de Paris),
+  //          mode, ligne_cli (B, T1, 63...), titre, message, niveauseverite
+  const parseParis = (s) => (s ? new Date(s.replace(" ", "T")) : null); // le téléphone est à l'heure de Paris
 
-    return situations
-      .filter((s) => {
-        // Garder seulement les situations en cours
-        const periods = arr(s.ValidityPeriod);
-        if (!periods.length) return true;
-        return periods.some((p) => {
-          const start = p.StartTime ? Date.parse(p.StartTime) : -Infinity;
-          const end = p.EndTime ? Date.parse(p.EndTime) : Infinity;
-          return start <= now && now <= end;
-        });
+  function parseAlerts(json) {
+    const now = Date.now();
+    const wanted = new Set(cfg.lines.map((l) => l.id.toUpperCase()));
+    const seen = new Set();
+    return (json.values || [])
+      .filter((a) => wanted.has(String(a.ligne_cli || "").toUpperCase()))
+      .filter((a) => {
+        const start = parseParis(a.debut), end = parseParis(a.fin);
+        return (!start || start <= now) && (!end || now <= end);
       })
-      .map((s) => {
-        const affectStrings = collectStrings(s.Affects);
-        const lines = cfg.lines
-          .filter((l) => affectStrings.some((str) => lineRegex(l.id).test(str)))
-          .map((l) => l.id);
-        return {
-          lines,
-          summary: txt(s.Summary),
-          description: txt(s.Description),
-          severity: txt(s.Severity),
-          end: arr(s.ValidityPeriod)[0]?.EndTime || null,
-        };
+      .filter((a) => {
+        const key = a.ligne_cli + "|" + a.titre + "|" + a.message;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
       })
-      .filter((s) => s.lines.length);
+      .map((a) => ({
+        lines: [String(a.ligne_cli).toUpperCase()],
+        summary: a.titre || a.type,
+        description: a.message || "",
+        type: a.type || "",
+        severity: Number(a.niveauseverite) || 0,
+        end: a.fin ? parseParis(a.fin).toISOString() : null,
+      }))
+      .sort((a, b) => b.severity - a.severity);
   }
 
   const dateFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
@@ -113,7 +113,7 @@
       <article class="alert">
         <div class="alert-head">
           ${a.lines.map((id) => {
-            const l = cfg.lines.find((x) => x.id === id);
+            const l = cfg.lines.find((x) => x.id.toUpperCase() === id) || { kind: "bus", label: id };
             return `<span class="badge ${l.kind}">${l.label}</span>`;
           }).join("")}
           <strong>${escapeHtml(a.summary || "Perturbation")}</strong>
@@ -125,8 +125,8 @@
 
   async function refreshAlerts() {
     try {
-      const json = await api("situation-exchange.json");
-      const alerts = parseSituations(json);
+      const json = await api("tcl_sytral.tclalertetrafic_2/all.json", { maxfeatures: 1000 }, cfg.wsUrl);
+      const alerts = parseAlerts(json);
       renderLines(alerts);
       renderAlerts(alerts);
     } catch (e) {
