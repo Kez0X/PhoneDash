@@ -411,7 +411,7 @@ async function stt(body: any) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },
       body: JSON.stringify({ contents: [{ parts: [
         { inlineData: { mimeType: "audio/wav", data: audio } },
-        { text: "Transcris mot pour mot ce que dit la personne, en français, et indique si c'est une voix d'homme ou de femme. Réponds en JSON : {\"texte\": \"...\", \"voix\": \"homme\" | \"femme\" | \"inconnu\"}. S'il n'y a pas de parole compréhensible, texte vide." },
+        { text: "Contexte : assistant vocal d'une maison à Oullins (près de Lyon). Mots fréquents : Alfred, Luka, Alexandrine, papa, maman, Oullins, Lyon, TCL, FIP, France Musique, Radio Paradise, Freebox, Fire TV, PrepMyMeal, minuteur, agenda, rendez-vous, tâche, courses, accueil, trafic, maison, réseau, repas, météo, tenue. Transcris mot pour mot ce que dit la personne, en français, et indique si c'est une voix d'homme ou de femme. Réponds en JSON : {\"texte\": \"...\", \"voix\": \"homme\" | \"femme\" | \"inconnu\"}. S'il n'y a pas de parole compréhensible, texte vide." },
       ] }], generationConfig: { temperature: 0, responseMimeType: "application/json" } }),
     }).catch(() => null);
     if (!r?.ok) continue;

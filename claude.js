@@ -130,6 +130,7 @@
       speaker = whoSpeaks(d.ok?.voice);
     } catch {}
     window.__lastQuestion = q;
+    try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + " · " + (q || "(rien compris)")); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
     if (!open) return;
     if (!q) return followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
     think(q);
