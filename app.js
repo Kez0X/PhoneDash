@@ -155,9 +155,12 @@
     const o = outfitFor(h, nowIso);
     window.DASH_OUTFIT = o; // réutilisable (widgets…)
     const el = $("w-outfit");
-    if (!o) { el.innerHTML = ""; return; }
-    el.innerHTML = `<span class="o-icon">${o.icon}</span><div><div class="o-main"><span class="muted">${o.when} ·</span> ${o.main}</div>` +
-      (o.extras.length ? `<div class="o-extra">${o.extras.join(" · ")}</div>` : "") + `</div>`;
+    if (!o) { el.innerHTML = "—"; return; }
+    $("outfit-title").textContent = o.when === "Demain" ? "Tenue de demain" : "Tenue du jour";
+    el.classList.remove("muted");
+    el.innerHTML = `<div class="o-top"><span class="o-icon">${o.icon}</span><div class="o-main">${o.main}</div></div>` +
+      `<div class="o-temps muted">Ressenti ${o.lo}° → ${o.hi}°</div>` +
+      o.extras.map((x) => `<div class="o-extra">${x}</div>`).join("");
   }
 
   async function refreshWeather() {
