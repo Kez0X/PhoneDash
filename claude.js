@@ -158,7 +158,7 @@
     if (wake || open || document.visibilityState !== "visible") return;
     try {
       const m = await loadModel();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
       const ctx = new AudioContext();
       const r = new m.KaldiRecognizer(ctx.sampleRate);
       const fire = (t) => { window.__heard = t; if (WAKE_RE.test(t || "")) { stopWake(); call(); } };
@@ -166,7 +166,9 @@
       r.on("result", (msg) => fire(msg.result.text));
       const node = ctx.createScriptProcessor(4096, 1, 1);
       node.onaudioprocess = (e) => { try { r.acceptWaveform(e.inputBuffer); } catch {} };
-      ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination);
+      // Micro plus sensible : on amplifie le son avant la reconnaissance du mot de réveil
+      const gain = ctx.createGain(); gain.gain.value = 3;
+      ctx.createMediaStreamSource(stream).connect(gain).connect(node); node.connect(ctx.destination);
       wake = { stream, ctx, node, r };
       document.body.classList.add("claude-ready");
     } catch (e) {
