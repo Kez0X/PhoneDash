@@ -131,11 +131,6 @@
     window.__lastQuestion = q;
     if (!open) return;
     if (!q) return followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
-    // changer de page : traité tout de suite sur le téléphone, sans Gemini
-    const page = pageFor(q);
-    if (page) { window.dashGoTo?.(page); return hide(); }
-    // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
-    if (/\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     think(q);
   }
 
@@ -170,6 +165,11 @@
       } else { window.__doomLog = { op, refus: q }; say("D'accord, je ne change rien.", false); }
       return;
     }
+    // changer de page : traité tout de suite sur le téléphone, sans Gemini
+    const page = pageFor(q);
+    if (page) { window.dashGoTo?.(page); return hide(); }
+    // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
+    if (/\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     try {
       const r = await fetch(RELAY, {
         method: "POST",
