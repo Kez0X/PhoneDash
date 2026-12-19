@@ -175,4 +175,9 @@
   };
   ["touchstart", "pointerdown", "scroll"].forEach((ev) => pager.addEventListener(ev, resetIdle, { passive: true }));
   resetIdle();
+
+  // Ouvrir directement une page : …/PhoneDash/#page=maison
+  const want = new URLSearchParams(location.hash.slice(1)).get("page");
+  const wanted = pages.findIndex((p) => p.dataset.title.toLowerCase() === (want || "").toLowerCase());
+  if (wanted > 0) setTimeout(() => goTo(wanted, false), 300);
 })();
