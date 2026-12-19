@@ -218,6 +218,86 @@ async function news(q: string) {
   return items.length ? `\nTitres franceinfo du moment :\n${items.join("\n")}` : "";
 }
 
+// ---------- Agenda et tâches pour Doom : lire, ajouter, cocher, déplacer (JAMAIS supprimer) ----------
+const TZ = "Europe/Paris";
+const parisNow = () => new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 16);
+async function agendaFor() {
+  const start = new Date(); start.setHours(start.getHours() - 2);
+  const end = new Date(start.getTime() + 14 * 864e5);
+  const q = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "60", fields: "items(id,summary,start,end,status,eventType)" });
+  const prim = ((await google(`/calendar/v3/calendars/primary/events?${q}`)).items ?? [])
+    .filter((e: any) => e.status !== "cancelled" && e.eventType !== "birthday")
+    .map((e: any, i: number) => ({ ref: `E${i + 1}`, id: e.id, title: e.summary ?? "(sans titre)", start: e.start?.dateTime ?? e.start?.date, end: e.end?.dateTime ?? e.end?.date, allDay: !!e.start?.date }));
+  const others = (await events().catch(() => [])).filter((e: any) => !e.birthday && !prim.some((p: any) => p.title === e.title && p.start === e.start));
+  const lists = (await google("/tasks/v1/users/@me/lists")).items ?? [];
+  const tk: any[] = [];
+  for (const l of lists) {
+    const t = await google(`/tasks/v1/lists/${l.id}/tasks?showCompleted=false&maxResults=50`);
+    for (const x of t.items ?? []) if (x.title?.trim()) tk.push({ ref: `T${tk.length + 1}`, list: l.id, listTitle: l.title, id: x.id, title: x.title, due: x.due?.slice(0, 10) ?? null });
+  }
+  return { prim, others, tasks: tk, lists: lists.map((l: any) => ({ id: l.id, title: l.title })) };
+}
+const fmt = (v: string) => v?.length > 10 ? new Date(v).toLocaleString("fr-FR", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : new Date(v + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+const TOOLS = [{ functionDeclarations: [
+  { name: "add_event", description: "Ajouter un événement dans l'agenda principal de Luka.", parameters: { type: "OBJECT", properties: {
+    title: { type: "STRING" }, start: { type: "STRING", description: "Heure locale de Paris, AAAA-MM-JJTHH:MM, ou AAAA-MM-JJ si toute la journée" },
+    end: { type: "STRING", description: "Même format que start. Si absent : 1 h après (ou même jour)." } }, required: ["title", "start"] } },
+  { name: "move_event", description: "Déplacer un événement EXISTANT de l'agenda principal (référence E…) à un autre horaire.", parameters: { type: "OBJECT", properties: {
+    ref: { type: "STRING" }, start: { type: "STRING", description: "Nouveau début, AAAA-MM-JJTHH:MM (Paris)" }, end: { type: "STRING", description: "Nouvelle fin (facultatif : garde la durée)" } }, required: ["ref", "start"] } },
+  { name: "add_task", description: "Ajouter une tâche.", parameters: { type: "OBJECT", properties: {
+    title: { type: "STRING" }, due: { type: "STRING", description: "Échéance AAAA-MM-JJ (facultatif)" } }, required: ["title"] } },
+  { name: "complete_task", description: "Marquer une tâche existante (référence T…) comme faite.", parameters: { type: "OBJECT", properties: { ref: { type: "STRING" } }, required: ["ref"] } },
+] }];
+const plusHour = (v: string) => { const d = new Date(v + ":00Z"); d.setUTCHours(d.getUTCHours() + 1); return d.toISOString().slice(0, 16); };
+const toLocal = (v: string) => new Date(v).toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 16);
+// Transforme l'appel d'outil de Gemini en opération à confirmer (avec les vrais identifiants)
+function planOp(call: any, ag: any) {
+  const a = call.args ?? {};
+  if (call.name === "add_event") {
+    const allDay = /^\d{4}-\d{2}-\d{2}$/.test(a.start);
+    const end = a.end || (allDay ? a.start : plusHour(a.start));
+    return { op: { kind: "add_event", title: a.title, start: a.start, end, allDay }, summary: `J'ajoute « ${a.title} » ${allDay ? "le " + fmt(a.start) : fmt(a.start + ":00+01:00").replace(/ à /, " de ") + " à " + end.slice(11)}.` };
+  }
+  if (call.name === "move_event") {
+    const e = ag.prim.find((x: any) => x.ref === a.ref);
+    if (!e || e.allDay) return null;
+    const dur = new Date(e.end).getTime() - new Date(e.start).getTime();
+    const end = a.end || toLocal(new Date(new Date(a.start + ":00+01:00").getTime() + dur).toISOString());
+    return { op: { kind: "move_event", id: e.id, title: e.title, start: a.start, end }, summary: `Je déplace « ${e.title} » au ${fmt(a.start + ":00+01:00")}.` };
+  }
+  if (call.name === "add_task") {
+    const list = ag.lists[0]?.id; if (!list) return null;
+    return { op: { kind: "add_task", list, title: a.title, due: a.due ?? null }, summary: `J'ajoute la tâche « ${a.title} »${a.due ? " pour " + fmt(a.due) : ""}.` };
+  }
+  if (call.name === "complete_task") {
+    const t = ag.tasks.find((x: any) => x.ref === a.ref); if (!t) return null;
+    return { op: { kind: "complete_task", list: t.list, id: t.id, title: t.title }, summary: `Je coche la tâche « ${t.title} ».` };
+  }
+  return null;
+}
+// Exécution après le « oui » : seules ces 4 opérations existent, aucune suppression possible.
+async function doOp(op: any) {
+  const when = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) ? { date: v } : { dateTime: v + ":00", timeZone: TZ };
+  if (op?.kind === "add_event") {
+    const end = op.allDay ? new Date(new Date(op.end + "T12:00:00Z").getTime() + 864e5).toISOString().slice(0, 10) : op.end;
+    await google("/calendar/v3/calendars/primary/events", { method: "POST", body: JSON.stringify({ summary: String(op.title).slice(0, 200), start: when(op.start), end: when(end) }) });
+    return "C'est ajouté à ton agenda.";
+  }
+  if (op?.kind === "move_event") {
+    await google(`/calendar/v3/calendars/primary/events/${encodeURIComponent(op.id)}`, { method: "PATCH", body: JSON.stringify({ start: when(op.start), end: when(op.end) }) });
+    return "C'est déplacé.";
+  }
+  if (op?.kind === "add_task") {
+    await google(`/tasks/v1/lists/${encodeURIComponent(op.list)}/tasks`, { method: "POST", body: JSON.stringify({ title: String(op.title).slice(0, 200), ...(op.due ? { due: op.due + "T00:00:00.000Z" } : {}) }) });
+    return "Tâche ajoutée.";
+  }
+  if (op?.kind === "complete_task") {
+    await google(`/tasks/v1/lists/${encodeURIComponent(op.list)}/tasks/${encodeURIComponent(op.id)}`, { method: "PATCH", body: JSON.stringify({ status: "completed" }) });
+    return "C'est coché.";
+  }
+  throw new Error("opération refusée");
+}
+
 async function ask(body: any) {
   const keyG = env("GEMINI_API_KEY");
   if (!keyG) throw new Error("GEMINI_API_KEY manquant");
@@ -232,10 +312,19 @@ async function ask(body: any) {
     .map((m: any) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) }] }));
   const question = String(body.question ?? "").slice(0, 1000);
   const ctx = String(body.context ?? "").slice(0, 2000);
+  const ag = await agendaFor().catch(() => null);
+  const agendaText = ag ? [
+    "Agenda principal de Luka (modifiable, références E…) :", ...ag.prim.map((e: any) => `${e.ref} : ${e.title}, ${e.allDay ? fmt(e.start) + " (journée)" : fmt(e.start) + " → " + e.end.slice(11, 16)}`),
+    "Autres agendas (lecture seule) :", ...ag.others.slice(0, 25).map((e: any) => `${e.title}, ${fmt(e.start)} (${e.calendar})`),
+    "Tâches à faire (références T…) :", ...ag.tasks.map((t: any) => `${t.ref} : ${t.title}${t.due ? " (pour " + t.due + ")" : ""}`),
+  ].join("\n") : "Agenda indisponible.";
   const system = `Tu es Doom, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
 Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans liste, sans markdown, sans émoji.
 Pour l'actualité, appuie-toi sur les titres récents fournis, de façon neutre et équilibrée, en citant la source à l'oral si utile.
-Informations du tableau de bord : ${ctx}${await news(question)}`;
+Informations du tableau de bord : ${ctx}${await news(question)}
+Nous sommes le ${fmt(parisNow() + ":00+01:00")} (heure de Paris, ${parisNow()}).
+${agendaText}
+Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.`;
   const errs: string[] = [];
   for (const { model, think } of tries) {
     {
@@ -245,12 +334,20 @@ Informations du tableau de bord : ${ctx}${await news(question)}`;
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [...history, { role: "user", parts: [{ text: question }] }],
+          ...(ag ? { tools: TOOLS } : {}),
                     generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { errs.push(`${model}${think ? "" : "-vite"} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); continue; }
-      const text = (d.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
+      const parts = d.candidates?.[0]?.content?.parts ?? [];
+      const call = parts.find((p: any) => p.functionCall)?.functionCall;
+      if (call && ag) {
+        const plan = planOp(call, ag);
+        if (plan) return { text: plan.summary + " C'est bon ?", confirm: plan.op, model };
+        return { text: "Je n'ai pas trouvé ce que tu veux modifier, tu peux préciser ?", model };
+      }
+      const text = parts.map((p: any) => p.text ?? "").join("").trim();
       return { text: text || "Désolé, je n'ai pas de réponse.", model, think };
     }
   }
@@ -290,6 +387,7 @@ Deno.serve(async (req) => {
     return json(r, r.error ? 502 : 200);
   }
   if (body.action === "box") return json(await settle(box()));
+  if (body.action === "do") { const r = await settle(doOp(body.op)); return json(r.error ? { error: r.error } : { ok: { text: r.ok } }, r.error ? 502 : 200); }
   if (body.action === "ask") { const r = await settle(ask(body)); return json(r, r.error ? 502 : 200); }
 
   const [b, t, x, e, w] = await Promise.all([settle(birthdays()), settle(tasks()), settle(box()), settle(events()), settle(wifi())]);

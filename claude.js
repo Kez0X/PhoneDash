@@ -92,8 +92,22 @@
       t("#today-meal") ? `Repas de ce soir : ${t("#today-meal")}.` : "",
     ].filter(Boolean).join(" ");
   }
+  let pending = null; // modification d'agenda/tâche en attente du « oui »
+  const post = (body) => fetch(RELAY, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
+    body: JSON.stringify({ key: window.Repas.getKey(), ...body }),
+  }).then((r) => r.json());
   async function think(q) {
     setState("think"); text.textContent = q;
+    if (pending) {
+      const op = pending; pending = null;
+      if (/^(oui|ouais|ok|okay|vas-y|d'accord|c'est bon|exact|confirme|parfait|yes)/i.test(q.trim())) {
+        try { const d = await post({ action: "do", op }); if (d.error) throw new Error(d.error); say(d.ok.text, false); }
+        catch { say("Je n'ai pas réussi à le faire, désolé.", false); }
+      } else say("D'accord, je ne change rien.", false);
+      return;
+    }
     try {
       const r = await fetch(RELAY, {
         method: "POST",
@@ -103,6 +117,7 @@
       const d = await r.json();
       if (d.error) throw new Error(d.error);
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
+      pending = d.ok.confirm ?? null;
       say(d.ok.text, true);
     } catch (e) {
       say(/GEMINI_API_KEY/.test(e.message) ? "Il me manque ma clé Gemini dans le relais." : "Oups, je n'arrive pas à répondre pour l'instant.");
