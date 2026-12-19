@@ -6,16 +6,17 @@
   <meta name="theme-color" content="#0b0d12">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
   <title>PhoneDash</title>
 </head>
 <body>
-  <div id="night" class="night-screen" aria-hidden="true"><div id="night-time">--:--</div><div id="night-next" class="night-next"></div></div>
+  <div id="night" class="night-screen" aria-hidden="true"><div class="eyes night-eyes"></div><div id="night-time">--:--</div><div id="night-next" class="night-next"></div></div>
   <div id="pager" class="pager">
 
     <!-- ===================== Page 1 : Accueil ===================== -->
     <main class="page grid home" data-title="Accueil">
       <section class="card clock">
+        <div class="eyes" aria-hidden="true"></div>
         <div id="time" class="time">--:--</div>
         <div id="date" class="date"></div>
         <div id="reminders" class="reminders"></div>
@@ -142,14 +143,15 @@
     </form>
   </dialog>
 
-  <script src="config.js?v=23"></script>
-  <script src="app.js?v=23"></script>
-  <script src="tcl.js?v=23"></script>
-  <script src="reminders.js?v=23"></script>
-  <script src="../PrepMyMeal/core.js?v=23"></script>
-  <script src="repas.js?v=23"></script>
-  <script src="sport.js?v=23"></script>
-  <script src="night.js?v=23"></script>
-  <script src="maison.js?v=23"></script>
+  <script src="config.js?v=24"></script>
+  <script src="app.js?v=24"></script>
+  <script src="tcl.js?v=24"></script>
+  <script src="reminders.js?v=24"></script>
+  <script src="../PrepMyMeal/core.js?v=24"></script>
+  <script src="repas.js?v=24"></script>
+  <script src="sport.js?v=24"></script>
+  <script src="night.js?v=24"></script>
+  <script src="eyes.js?v=24"></script>
+  <script src="maison.js?v=24"></script>
 </body>
 </html>
