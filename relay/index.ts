@@ -366,6 +366,23 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
   throw new Error(errs.join(" | "));
 }
 
+// ---------- Voix de Doom : Gemini TTS, voix « Charon » (homme, posé). PCM 16 bits 24 kHz en base64. ----------
+async function tts(body: any) {
+  const voice = env("DOOM_VOICE") || "Charon";
+  const text = String(body.text ?? "").slice(0, 800);
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent", {
+    method: "POST", signal: AbortSignal.timeout(20000),
+    headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },
+    body: JSON.stringify({ contents: [{ parts: [{ text: `Dis avec une voix chaleureuse et naturelle, en français : ${text}` }] }],
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }),
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d?.error?.message ?? `TTS ${r.status}`);
+  const part = d.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData);
+  if (!part) throw new Error("voix vide");
+  return { voice, pcm: part.inlineData.data };
+}
+
 const settle = async <T>(p: Promise<T>) => { try { return { ok: await p }; } catch (e) { return { error: (e as Error).message }; } };
 
 // Présence (pour MacroDroid) : GET …/dash?presence=<clé du foyer>[&who=<nom Freebox>]
@@ -399,6 +416,7 @@ Deno.serve(async (req) => {
     return json(r, r.error ? 502 : 200);
   }
   if (body.action === "box") return json(await settle(box()));
+  if (body.action === "tts") { const r = await settle(tts(body)); return json(r, r.error ? 502 : 200); }
   if (body.action === "do") { const r = await settle(doOp(body.op)); return json(r.error ? { error: r.error } : { ok: { text: r.ok } }, r.error ? 502 : 200); }
   if (body.action === "ask") { const r = await settle(ask(body)); return json(r, r.error ? 502 : 200); }
 

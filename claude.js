@@ -28,7 +28,7 @@
     chime();
   }
   function hide() {
-    open = false; speechSynthesis.cancel();
+    open = false; speechSynthesis.cancel(); speakId++;
     try { rec?.abort(); } catch {}
     document.body.classList.remove("claude-on");
     setState("off"); history = [];
@@ -124,17 +124,60 @@
     }
   }
 
-  // ---------- Réponse à voix haute ----------
-  function say(msg, thenListen) {
+  // ---------- Réponse à voix haute : voix Gemini « Charon », sinon voix Android ----------
+  let actx = null, speakId = 0;
+  const audio = () => (actx ??= new AudioContext());
+  async function ttsBuf(t) {
+    const d = await post({ action: "tts", text: t });
+    if (d.error) throw new Error(d.error);
+    const b = Uint8Array.from(atob(d.ok.pcm), (c) => c.charCodeAt(0));
+    const i16 = new Int16Array(b.buffer, 0, b.length >> 1);
+    const buf = audio().createBuffer(1, i16.length, 24000), ch = buf.getChannelData(0);
+    for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+    return buf;
+  }
+  function playBuf(buf, id) {
+    return new Promise((ok) => {
+      if (id !== speakId) return ok();
+      const ctx = audio(); ctx.resume();
+      const src = ctx.createBufferSource(), an = ctx.createAnalyser(); an.fftSize = 256;
+      src.buffer = buf; src.connect(an).connect(ctx.destination);
+      const data = new Uint8Array(an.fftSize);
+      const t = setInterval(() => { // les yeux bougent avec la voix
+        an.getByteTimeDomainData(data);
+        let m = 0; for (const v of data) m = Math.max(m, Math.abs(v - 128));
+        face.classList.toggle("talk", m > 18);
+      }, 60);
+      src.onended = () => { clearInterval(t); face.classList.remove("talk"); ok(); };
+      src.start();
+    });
+  }
+  function androidSay(msg) {
+    return new Promise((ok) => {
+      const u = new SpeechSynthesisUtterance(msg);
+      u.lang = "fr-FR"; u.rate = 1.05;
+      const v = speechSynthesis.getVoices().find((x) => x.lang?.replace("_", "-").startsWith("fr-FR"));
+      if (v) u.voice = v;
+      u.onboundary = () => { face.classList.add("talk"); setTimeout(() => face.classList.remove("talk"), 120); };
+      u.onend = ok; u.onerror = ok;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    });
+  }
+  async function say(msg, thenListen) {
     if (!open) return;
+    const id = ++speakId;
     setState("speak"); text.textContent = msg;
-    const u = new SpeechSynthesisUtterance(msg);
-    u.lang = "fr-FR"; u.rate = 1.05;
-    const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith("fr"));
-    if (v) u.voice = v;
-    u.onboundary = () => { face.classList.add("talk"); setTimeout(() => face.classList.remove("talk"), 120); };
-    u.onend = () => { if (!open) return; thenListen ? listen(true) : (closeTimer = setTimeout(hide, 3000)); };
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    // 1re phrase à part : Doom commence à parler pendant que la suite se prépare
+    const m = msg.match(/^(.+?[.!?…])\s+(.+)$/s);
+    const parts = m && m[1].length > 12 ? [m[1], m[2]] : [msg];
+    const bufs = parts.map((p) => ttsBuf(p));
+    try {
+      for (const b of bufs) await playBuf(await b, id);
+    } catch {
+      if (id === speakId) await androidSay(msg); // quota Gemini épuisé ou réseau : voix du téléphone
+    }
+    if (!open || id !== speakId) return;
+    thenListen ? listen(true) : (closeTimer = setTimeout(hide, 3000));
   }
 
   function call() { if (open) return; stopWake(); show(); setTimeout(() => listen(false), 450); }
