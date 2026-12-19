@@ -342,3 +342,20 @@ html, body {
 .box-rates { margin-top: 0; }
 .box-rates div { flex-direction: row; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .box-rates b { font-size: 20px; }
+
+/* Réseau : appareils connectés */
+.page.reseau { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--gap); }
+.net-col { min-height: 0; }
+.net-list { display: flex; flex-direction: column; gap: 6px; overflow: hidden; color: var(--text); }
+.net-list:not(:has(.dev)) { color: var(--muted); }
+.dev { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.dev:last-child { border-bottom: 0; }
+.dev .ic { font-size: 18px; text-align: center; }
+.dev .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev .nm.unnamed { color: var(--warm); }
+.dev .meta { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.sig { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; }
+.sig i { width: 3px; background: var(--line); border-radius: 1px; }
+.sig i:nth-child(1) { height: 4px; } .sig i:nth-child(2) { height: 7px; } .sig i:nth-child(3) { height: 10px; } .sig i:nth-child(4) { height: 12px; }
+.sig i.on { background: #5fd38d; }
+.net-col .card-title span { text-transform: none; letter-spacing: 0; }

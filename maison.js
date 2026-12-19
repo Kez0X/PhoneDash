@@ -54,14 +54,39 @@
     const m = (bps * 8) / 1e6;
     return m >= 100 ? Math.round(m) : m >= 10 ? m.toFixed(0) : m.toFixed(1);
   };
+  // ---------- Page Réseau ----------
+  const ICONS = { smartphone: "📱", workstation: "💻", laptop: "💻", tablet: "📱", television: "📺", multimedia_device: "📺", printer: "🖨️", vg_console: "🎮", ip_camera: "📷", nas: "🗄️", networking_device: "📡", ip_phone: "☎️", car: "🚗", other: "🔌" };
+  const icon = (d) => /switch|nintendo|playstation|xbox/i.test(d.name + (d.vendor || "")) ? "🎮"
+    : /fire ?tv|chromecast|t[ée]l[ée]|tv\b/i.test(d.name) ? "📺" : (ICONS[d.type] || "🔌");
+  const bars = (dbm) => {
+    if (dbm == null) return "";
+    const n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1;
+    return `<span class="sig" title="${dbm} dBm">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>`;
+  };
+  const band = (b) => ({ "2d4g": "2,4 GHz", "5g": "5 GHz", "6g": "6 GHz" }[b] || "");
+  function devList(list, empty) {
+    if (!list.length) return `<span class="small">${empty}</span>`;
+    return list.map((d) => `<div class="dev"><span class="ic">${icon(d)}</span>
+      <span class="nm ${d.named ? "" : "unnamed"}" title="${d.named ? "" : "Pas encore renommé dans la Freebox"}">${esc(d.name)}</span>
+      <span class="meta">${d.link === "wifi" ? `${band(d.band)}${d.via ? " · " + d.via : ""} ${bars(d.signal)}` : "câble"}</span></div>`).join("");
+  }
+  function renderNetwork(r) {
+    if (r.error || !r.ok.main) return;
+    $("net-main").innerHTML = devList(r.ok.main, "Aucun appareil");
+    $("net-guest").innerHTML = devList(r.ok.guest, "Aucun invité connecté");
+    $("net-main-count").textContent = `· ${r.ok.main.length}`;
+    $("net-guest-count").textContent = `· ${r.ok.guest.length}`;
+  }
+
   function renderBox(r) {
+    renderNetwork(r);
     const el = $("box-body");
     if (r.error) { el.innerHTML = `<span class="small muted">${esc(r.error)}</span>`; return; }
     const b = r.ok;
     el.className = "box-stats";
     el.innerHTML = `
       <div class="box-state ${b.state === "up" ? "up" : "down"}">${b.state === "up" ? "Connecté" : "Hors ligne"} <span class="muted small">${b.media === "ftth" ? "fibre" : esc(b.media || "")}</span></div>
-      <div class="box-devices"><strong>${b.devices}</strong> <span class="muted">appareils connectés</span></div>
+      <div class="box-devices"><strong>${b.devices}</strong> <span class="muted">appareils${b.guest ? ` · ${b.guest.length} invité${b.guest.length > 1 ? "s" : ""}` : ""}</span></div>
       <div class="box-rates">
         <div><span class="muted small">↓</span><b>${mbit(b.down)}</b> <span class="small muted">Mb/s</span></div>
         <div><span class="muted small">↑</span><b>${mbit(b.up)}</b> <span class="small muted">Mb/s</span></div>

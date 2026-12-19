@@ -152,13 +152,37 @@ async function fbxAuth(path: string) {
   catch { await ensureFbx(true); return fbx(path, {}, fbxSession); }
 }
 async function box() {
-  const [c, hosts] = await Promise.all([fbxAuth("/connection/"), fbxAuth("/lan/browser/pub/")]);
+  const [c, hosts, aps] = await Promise.all([fbxAuth("/connection/"), fbxAuth("/lan/browser/pub/"), fbxAuth("/wifi/ap/")]);
+  // Stations Wi-Fi de chaque point d'accès : indiquent la clé utilisée (principale ou invité)
+  const stations = (await Promise.all((aps ?? []).map((a: any) => fbxAuth(`/wifi/ap/${a.id}/stations/`).catch(() => []))))
+    .flat().filter(Boolean);
+  const guestMacs = new Set(stations
+    .filter((st: any) => st.custom_key_id > 0 || st.access_type === "net_only")
+    .map((st: any) => String(st.mac).toUpperCase()));
+  const active = (hosts ?? []).filter((h: any) => h.active && h.host_type !== "freebox_wifi");
+  const devices = active.map((h: any) => {
+    const wi = h.access_point?.wifi_information ?? {};
+    return {
+      name: h.primary_name || h.default_name || h.vendor_name || "Appareil inconnu",
+      named: !!h.primary_name_manual,
+      type: h.host_type,
+      vendor: h.vendor_name || null,
+      link: h.access_point?.connectivity_type ?? "ethernet",
+      band: wi.band ?? null,
+      signal: wi.signal ?? null,
+      via: h.access_point?.type === "repeater" ? "répéteur" : null,
+      guest: guestMacs.has(String(h.l2ident?.id).toUpperCase()),
+    };
+  }).sort((a: any, b: any) => (b.named - a.named) || a.name.localeCompare(b.name, "fr"));
   return {
     state: c.state, media: c.media,
     down: c.rate_down, up: c.rate_up, maxDown: c.bandwidth_down, maxUp: c.bandwidth_up,
-    devices: (hosts ?? []).filter((h: any) => h.active).length,
+    devices: devices.length,
+    main: devices.filter((d: any) => !d.guest),
+    guest: devices.filter((d: any) => d.guest),
   };
 }
+
 async function wifi() {
   const [bss, keys] = await Promise.all([fbxAuth("/wifi/bss/"), fbxAuth("/wifi/custom_key/")]);
   // La Freebox masque la clé invité (********) sans le droit « réglages » :
