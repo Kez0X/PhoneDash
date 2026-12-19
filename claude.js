@@ -1,11 +1,13 @@
-// « Claude », l'assistant vocal du tableau de bord.
-// Réveil : le mot « Claude », reconnu SUR le téléphone (Vosk, hors ligne, rien n'est envoyé).
+// « Doom », l'assistant vocal du tableau de bord.
+// Réveil : le mot « Doom », reconnu SUR le téléphone (Vosk, hors ligne, rien n'est envoyé).
 // Ensuite seulement : la question part à la reconnaissance vocale de Chrome, puis au relais (Gemini),
 // et la réponse est lue à voix haute pendant que les yeux s'animent.
 // Secours : appui long (1 s) sur l'horloge.
 (() => {
   const RELAY = "https://gcbmaihnulhvhtfyfvfr.supabase.co/functions/v1/dash";
   const MODEL_URL = "models/vosk-fr.tar.gz";
+  // Mot de réveil « Doom » : pas un mot français, le modèle l'entend « doum », « dom », « doume »…
+  const WAKE_RE = /\b(doo?m|dou+m+e?|dhoum|dome?)\b/;
   const VOSK_JS = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js";
   const $ = (id) => document.getElementById(id);
 
@@ -121,7 +123,7 @@
   }
 
   function call() { if (open) return; stopWake(); show(); setTimeout(() => listen(false), 450); }
-  window.callClaude = call;
+  window.callDoom = call;
 
   // Secours : appui long sur l'horloge
   let lp = null;
@@ -143,8 +145,8 @@
       const m = await loadModel();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
       const ctx = new AudioContext();
-      const r = new m.KaldiRecognizer(ctx.sampleRate, JSON.stringify(["claude", "[unk]"]));
-      const fire = (t) => { if (/\bclaude\b/.test(t || "")) { stopWake(); call(); } };
+      const r = new m.KaldiRecognizer(ctx.sampleRate);
+      const fire = (t) => { window.__heard = t; if (WAKE_RE.test(t || "")) { stopWake(); call(); } };
       r.on("partialresult", (msg) => fire(msg.result.partial));
       r.on("result", (msg) => fire(msg.result.text));
       const node = ctx.createScriptProcessor(4096, 1, 1);

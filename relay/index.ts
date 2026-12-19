@@ -199,35 +199,58 @@ async function wifi() {
   return { ssid, password, description: guest.params?.description ?? "", remaining: guest.remaining ?? null, svg };
 }
 
-// ---------- Assistant vocal « Claude » (cerveau : Gemini, gratuit) ----------
+// ---------- Assistant vocal « Doom » (cerveau : Gemini, gratuit) ----------
 // Secret GEMINI_API_KEY (Google AI Studio, compte Google dédié de la maison). Modèle réglable : GEMINI_MODEL.
+// Actualité gratuite : titres franceinfo (RSS), ajoutés seulement quand la question en parle
+async function news(q: string) {
+  if (!/actu|nouvelle|info|politique|monde|journal|gouvernement|élection|economi|sport/i.test(q)) return "";
+  const feeds = /politique|gouvernement|élection/i.test(q) ? ["politique", "titres"] : /sport/i.test(q) ? ["sports", "titres"] : ["titres", "monde"];
+  const items: string[] = [];
+  for (const f of feeds) {
+    try {
+      const x = await (await fetch(`https://www.francetvinfo.fr/${f}.rss`)).text();
+      for (const m of x.matchAll(/<item>[\s\S]*?<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>[\s\S]*?<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/g)) {
+        items.push(`- ${m[1].trim()} : ${m[2].replace(/<[^>]+>/g, "").trim().slice(0, 200)}`);
+        if (items.length >= 12) break;
+      }
+    } catch { /* flux indisponible */ }
+  }
+  return items.length ? `\nTitres franceinfo du moment :\n${items.join("\n")}` : "";
+}
+
 async function ask(body: any) {
   const keyG = env("GEMINI_API_KEY");
   if (!keyG) throw new Error("GEMINI_API_KEY manquant");
-  const model = env("GEMINI_MODEL") || "gemini-flash-latest";
+  const models = [env("GEMINI_MODEL"), "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash"].filter(Boolean);
   const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
     .filter((m: any) => m && typeof m.text === "string" && (m.role === "user" || m.role === "model"))
     .map((m: any) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) }] }));
   const question = String(body.question ?? "").slice(0, 1000);
   const ctx = String(body.context ?? "").slice(0, 2000);
-  const system = `Tu es Claude, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
+  const system = `Tu es Doom, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
 Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans liste, sans markdown, sans émoji.
-Pour l'actualité, cherche sur le web et donne les faits récents, de façon neutre et équilibrée, en citant la source à l'oral si utile.
-Informations du tableau de bord : ${ctx}`;
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": keyG },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [...history, { role: "user", parts: [{ text: question }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { maxOutputTokens: 400, temperature: 0.6 },
-    }),
-  });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d?.error?.message ?? `Gemini ${r.status}`);
-  const text = (d.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
-  return { text: text || "Désolé, je n'ai pas de réponse." };
+Pour l'actualité, appuie-toi sur les titres récents fournis, de façon neutre et équilibrée, en citant la source à l'oral si utile.
+Informations du tableau de bord : ${ctx}${await news(question)}`;
+  const errs: string[] = [];
+  for (const model of models) {
+    for (const search of [false]) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": keyG },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [...history, { role: "user", parts: [{ text: question }] }],
+          ...(search ? { tools: [{ google_search: {} }] } : {}),
+          generationConfig: { maxOutputTokens: 2048, temperature: 0.6 },
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { errs.push(`${model}${search ? "+recherche" : ""} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); continue; }
+      const text = (d.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
+      return { text: text || "Désolé, je n'ai pas de réponse.", model, search };
+    }
+  }
+  throw new Error(errs.join(" | "));
 }
 
 const settle = async <T>(p: Promise<T>) => { try { return { ok: await p }; } catch (e) { return { error: (e as Error).message }; } };
