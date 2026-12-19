@@ -98,6 +98,7 @@
     const el = $("wifi-body");
     if (r.error) { el.innerHTML = `<span class="small muted">${esc(r.error)}</span>`; return; }
     if (!r.ok) { el.className = "muted small"; el.textContent = "Pas encore d'accès invité sur la Freebox"; return; }
+    if (!r.ok.svg) { el.className = "muted small"; el.textContent = `Accès invité trouvé sur « ${r.ok.ssid} » : mot de passe à ajouter dans Supabase (GUEST_WIFI_PASSWORD)`; return; }
     el.className = "wifi-qr";
     el.innerHTML = `<div class="qr">${r.ok.svg}</div>
       <div><div class="muted small">Réseau</div><div>${esc(r.ok.ssid)}</div>

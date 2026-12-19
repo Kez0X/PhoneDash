@@ -1,7 +1,7 @@
 // Relais PhoneDash (Supabase Edge Function « dash »)
 // Anniversaires et tâches (Google), état de la Freebox. Protégé par la clé du foyer.
 // Secrets (Edge Functions > Secrets) : GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
-// GOOGLE_REFRESH_TOKEN, FREEBOX_APP_TOKEN. Rien de secret dans ce fichier.
+// GOOGLE_REFRESH_TOKEN, FREEBOX_APP_TOKEN, GUEST_WIFI_PASSWORD. Rien de secret dans ce fichier.
 
 import QRCode from "npm:qrcode@1.5.4";
 
@@ -161,13 +161,18 @@ async function box() {
 }
 async function wifi() {
   const [bss, keys] = await Promise.all([fbxAuth("/wifi/bss/"), fbxAuth("/wifi/custom_key/")]);
-  const guest = (keys ?? []).find((k: any) => k.key);
+  // La Freebox masque la clé invité (********) sans le droit « réglages » :
+  // on prend alors le mot de passe saisi par l'utilisateur dans le secret GUEST_WIFI_PASSWORD.
+  const guest = (keys ?? [])[0];
   const ssid = (bss ?? []).map((b: any) => b.config?.ssid).find(Boolean);
+  const raw = guest?.params?.key ?? guest?.key ?? "";
+  const password = raw && !/^\*+$/.test(raw) ? raw : env("GUEST_WIFI_PASSWORD");
   if (!guest || !ssid) return null;
+  if (!password) return { ssid, password: null, description: guest.params?.description ?? "", remaining: guest.remaining ?? null, svg: null };
   const esc = (v: string) => v.replace(/([\\;,:"])/g, "\\$1");
-  const text = `WIFI:T:WPA;S:${esc(ssid)};P:${esc(guest.key)};;`;
+  const text = `WIFI:T:WPA;S:${esc(ssid)};P:${esc(password)};;`;
   const svg = await QRCode.toString(text, { type: "svg", margin: 1, color: { dark: "#000000", light: "#ffffff" } });
-  return { ssid, password: guest.key, description: guest.params?.description ?? "", remaining: guest.remaining ?? null, svg };
+  return { ssid, password, description: guest.params?.description ?? "", remaining: guest.remaining ?? null, svg };
 }
 
 const settle = async <T>(p: Promise<T>) => { try { return { ok: await p }; } catch (e) { return { error: (e as Error).message }; } };
