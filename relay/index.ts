@@ -251,8 +251,16 @@ const TOOLS = [{ functionDeclarations: [
 const plusHour = (v: string) => { const d = new Date(v + ":00Z"); d.setUTCHours(d.getUTCHours() + 1); return d.toISOString().slice(0, 16); };
 const toLocal = (v: string) => new Date(v).toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 16);
 // Transforme l'appel d'outil de Gemini en opération à confirmer (avec les vrais identifiants)
+function fixYear(v: string) {
+  if (!v || !/^\d{4}-\d{2}-\d{2}/.test(v)) return v;
+  const today = parisNow().slice(0, 10), y = +today.slice(0, 4);
+  let out = y + v.slice(4);
+  if (out.slice(0, 10) < today) out = (y + 1) + v.slice(4);
+  return v.slice(0, 4) === String(y) || v.slice(0, 4) === String(y + 1) ? v : out;
+}
 function planOp(call: any, ag: any) {
-  const a = call.args ?? {};
+  const a = { ...(call.args ?? {}) };
+  for (const k of ["start", "end", "due"]) if (a[k]) a[k] = fixYear(a[k]);
   if (call.name === "add_event") {
     const allDay = /^\d{4}-\d{2}-\d{2}$/.test(a.start);
     const end = a.end || (allDay ? a.start : plusHour(a.start));
@@ -304,15 +312,16 @@ async function ask(body: any) {
   // Du plus rapide au plus lent ; « think: 0 » coupe la réflexion (refusé par certains modèles → essai suivant).
   const tries = [
     ...(env("GEMINI_MODEL") ? [{ model: env("GEMINI_MODEL"), think: true }] : []),
-    { model: "gemini-flash-lite-latest", think: false }, { model: "gemini-flash-latest", think: false },
-    { model: "gemini-flash-lite-latest", think: true }, { model: "gemini-flash-latest", think: true },
+    { model: "gemini-flash-lite-latest", think: true }, // ~0,5 s
+    { model: "gemini-flash-latest", think: true },
   ];
   const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
     .filter((m: any) => m && typeof m.text === "string" && (m.role === "user" || m.role === "model"))
     .map((m: any) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) }] }));
   const question = String(body.question ?? "").slice(0, 1000);
   const ctx = String(body.context ?? "").slice(0, 2000);
-  const ag = await agendaFor().catch(() => null);
+  const wantsAgenda = /agenda|rendez|rdv|créneau|creneau|demain|aujourd|semaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|soir|matin|heure|tâche|tache|faire|ajout|note|rappel|déplace|deplace|décale|decale|coche|prévu|prevu|occupé|libre|planning/i.test(question + " " + history.map((h: any) => h.parts[0].text).join(" "));
+  const ag = wantsAgenda ? await agendaFor().catch(() => null) : null;
   const agendaText = ag ? [
     "Agenda principal de Luka (modifiable, références E…) :", ...ag.prim.map((e: any) => `${e.ref} : ${e.title}, ${e.allDay ? fmt(e.start) + " (journée)" : fmt(e.start) + " → " + e.end.slice(11, 16)}`),
     "Autres agendas (lecture seule) :", ...ag.others.slice(0, 25).map((e: any) => `${e.title}, ${fmt(e.start)} (${e.calendar})`),
@@ -328,8 +337,10 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
   const errs: string[] = [];
   for (const { model, think } of tries) {
     {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
+      const t0 = Date.now();
+      let r: Response;
+      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST", signal: AbortSignal.timeout(15000),
         headers: { "Content-Type": "application/json", "x-goog-api-key": keyG },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
@@ -337,8 +348,9 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
           ...(ag ? { tools: TOOLS } : {}),
                     generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
-      });
+      }); } catch (e) { errs.push(`${model} : ${(e as Error).name}`); console.log("gemini", model, "échec", (e as Error).message); continue; }
       const d = await r.json().catch(() => ({}));
+      console.log("gemini", model, think, r.status, Date.now() - t0, "ms", JSON.stringify(d).slice(0, 300));
       if (!r.ok) { errs.push(`${model}${think ? "" : "-vite"} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); continue; }
       const parts = d.candidates?.[0]?.content?.parts ?? [];
       const call = parts.find((p: any) => p.functionCall)?.functionCall;
