@@ -1,0 +1,166 @@
+// « Claude », l'assistant vocal du tableau de bord.
+// Réveil : le mot « Claude », reconnu SUR le téléphone (Vosk, hors ligne, rien n'est envoyé).
+// Ensuite seulement : la question part à la reconnaissance vocale de Chrome, puis au relais (Gemini),
+// et la réponse est lue à voix haute pendant que les yeux s'animent.
+// Secours : appui long (1 s) sur l'horloge.
+(() => {
+  const RELAY = "https://gcbmaihnulhvhtfyfvfr.supabase.co/functions/v1/dash";
+  const MODEL_URL = "models/vosk-fr.tar.gz";
+  const VOSK_JS = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js";
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- Écran ----------
+  const ui = document.createElement("div");
+  ui.id = "claude";
+  ui.innerHTML = `<div class="c-face"><div class="c-eye"></div><div class="c-eye"></div></div>
+    <div class="c-dots"><i></i><i></i><i></i></div><div class="c-text"></div>`;
+  document.body.appendChild(ui);
+  const face = ui.querySelector(".c-face"), text = ui.querySelector(".c-text");
+  const setState = (s) => (ui.dataset.state = s);
+  let open = false, history = [], closeTimer = null;
+
+  function show() {
+    open = true; clearTimeout(closeTimer);
+    document.body.classList.add("claude-on");
+    text.textContent = ""; setState("wake");
+    chime();
+  }
+  function hide() {
+    open = false; speechSynthesis.cancel();
+    try { rec?.abort(); } catch {}
+    document.body.classList.remove("claude-on");
+    setState("off"); history = [];
+    setTimeout(startWake, 800);
+  }
+  ui.addEventListener("pointerdown", (e) => { e.stopPropagation(); hide(); });
+
+  // Clignements et petits regards, pour qu'ils aient l'air vivants
+  (function blink() {
+    if (open && ui.dataset.state !== "think") { face.classList.add("blink"); setTimeout(() => face.classList.remove("blink"), 130); }
+    setTimeout(blink, 2500 + Math.random() * 4000);
+  })();
+  (function glance() {
+    if (open && ui.dataset.state === "listen") face.style.setProperty("--lx", (Math.random() * 2 - 1).toFixed(2));
+    setTimeout(glance, 1500 + Math.random() * 2500);
+  })();
+
+  function chime() {
+    try {
+      const ac = new AudioContext(), o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.setValueAtTime(660, ac.currentTime); o.frequency.setValueAtTime(990, ac.currentTime + 0.09);
+      g.gain.setValueAtTime(0.0001, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.15, ac.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.3);
+      o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.32);
+    } catch {}
+  }
+
+  // ---------- Écoute de la question (Chrome) ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  function listen(followUp) {
+    if (!SR) { say("La reconnaissance vocale n'est pas disponible sur ce téléphone."); return; }
+    setState("listen");
+    rec = new SR(); rec.lang = "fr-FR"; rec.interimResults = true; rec.maxAlternatives = 1;
+    let final = "";
+    rec.onresult = (e) => {
+      const r = [...e.results].map((x) => x[0].transcript).join(" ");
+      text.textContent = r; face.classList.add("hear"); setTimeout(() => face.classList.remove("hear"), 150);
+      if (e.results[e.results.length - 1].isFinal) final = r;
+    };
+    rec.onerror = () => {};
+    rec.onend = () => {
+      rec = null;
+      if (!open) return;
+      if (final.trim()) think(final.trim());
+      else if (followUp) hide();
+      else { text.textContent = "Je t'écoute… (touche l'écran pour fermer)"; closeTimer = setTimeout(hide, 4000); }
+    };
+    rec.start();
+  }
+
+  // ---------- Réflexion (relais → Gemini) ----------
+  function context() {
+    const t = (sel) => document.querySelector(sel)?.textContent.trim().replace(/\s+/g, " ") ?? "";
+    const o = window.DASH_OUTFIT;
+    return [
+      `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
+      `Météo : ${t("#w-temp")} ${t("#w-label")}, ${t("#w-extra")}. Prochains jours : ${t("#w-days")}.`,
+      o ? `Tenue conseillée ${o.when.toLowerCase()} : ${o.main}${o.extras.length ? ", " + o.extras.join(", ") : ""} (ressenti ${o.lo} à ${o.hi} °C).` : "",
+      t("#next-event") ? `Prochain rendez-vous : ${t("#next-event")}.` : "",
+      t("#today-meal") ? `Repas de ce soir : ${t("#today-meal")}.` : "",
+    ].filter(Boolean).join(" ");
+  }
+  async function think(q) {
+    setState("think"); text.textContent = q;
+    try {
+      const r = await fetch(RELAY, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
+        body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context() }),
+      });
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
+      say(d.ok.text, true);
+    } catch (e) {
+      say(/GEMINI_API_KEY/.test(e.message) ? "Il me manque ma clé Gemini dans le relais." : "Oups, je n'arrive pas à répondre pour l'instant.");
+    }
+  }
+
+  // ---------- Réponse à voix haute ----------
+  function say(msg, thenListen) {
+    if (!open) return;
+    setState("speak"); text.textContent = msg;
+    const u = new SpeechSynthesisUtterance(msg);
+    u.lang = "fr-FR"; u.rate = 1.05;
+    const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith("fr"));
+    if (v) u.voice = v;
+    u.onboundary = () => { face.classList.add("talk"); setTimeout(() => face.classList.remove("talk"), 120); };
+    u.onend = () => { if (!open) return; thenListen ? listen(true) : (closeTimer = setTimeout(hide, 3000)); };
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+
+  function call() { if (open) return; stopWake(); show(); setTimeout(() => listen(false), 450); }
+  window.callClaude = call;
+
+  // Secours : appui long sur l'horloge
+  let lp = null;
+  document.querySelector(".clock")?.addEventListener("pointerdown", () => { lp = setTimeout(call, 1000); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => document.querySelector(".clock")?.addEventListener(ev, () => clearTimeout(lp)));
+
+  // ---------- Mot de réveil « Claude » (Vosk, sur le téléphone) ----------
+  let wake = null; // { stream, ctx, node }
+  let model = null;
+  async function loadModel() {
+    if (model) return model;
+    if (!window.Vosk) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = VOSK_JS; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+    model = await window.Vosk.createModel(new URL(MODEL_URL, location.href).href);
+    return model;
+  }
+  async function startWake() {
+    if (wake || open || document.visibilityState !== "visible") return;
+    try {
+      const m = await loadModel();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+      const ctx = new AudioContext();
+      const r = new m.KaldiRecognizer(ctx.sampleRate, JSON.stringify(["claude", "[unk]"]));
+      const fire = (t) => { if (/\bclaude\b/.test(t || "")) { stopWake(); call(); } };
+      r.on("partialresult", (msg) => fire(msg.result.partial));
+      r.on("result", (msg) => fire(msg.result.text));
+      const node = ctx.createScriptProcessor(4096, 1, 1);
+      node.onaudioprocess = (e) => { try { r.acceptWaveform(e.inputBuffer); } catch {} };
+      ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination);
+      wake = { stream, ctx, node, r };
+      document.body.classList.add("claude-ready");
+    } catch (e) {
+      console.warn("Claude : réveil vocal indisponible", e);
+    }
+  }
+  function stopWake() {
+    if (!wake) return;
+    try { wake.node.disconnect(); wake.stream.getTracks().forEach((t) => t.stop()); wake.ctx.close(); wake.r.remove?.(); } catch {}
+    wake = null; document.body.classList.remove("claude-ready");
+  }
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? startWake() : stopWake()));
+  startWake();
+})();

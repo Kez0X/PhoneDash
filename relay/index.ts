@@ -199,6 +199,37 @@ async function wifi() {
   return { ssid, password, description: guest.params?.description ?? "", remaining: guest.remaining ?? null, svg };
 }
 
+// ---------- Assistant vocal « Claude » (cerveau : Gemini, gratuit) ----------
+// Secret GEMINI_API_KEY (Google AI Studio, compte Google dédié de la maison). Modèle réglable : GEMINI_MODEL.
+async function ask(body: any) {
+  const keyG = env("GEMINI_API_KEY");
+  if (!keyG) throw new Error("GEMINI_API_KEY manquant");
+  const model = env("GEMINI_MODEL") || "gemini-flash-latest";
+  const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
+    .filter((m: any) => m && typeof m.text === "string" && (m.role === "user" || m.role === "model"))
+    .map((m: any) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) }] }));
+  const question = String(body.question ?? "").slice(0, 1000);
+  const ctx = String(body.context ?? "").slice(0, 2000);
+  const system = `Tu es Claude, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
+Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans liste, sans markdown, sans émoji.
+Pour l'actualité, cherche sur le web et donne les faits récents, de façon neutre et équilibrée, en citant la source à l'oral si utile.
+Informations du tableau de bord : ${ctx}`;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": keyG },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [...history, { role: "user", parts: [{ text: question }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { maxOutputTokens: 400, temperature: 0.6 },
+    }),
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d?.error?.message ?? `Gemini ${r.status}`);
+  const text = (d.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
+  return { text: text || "Désolé, je n'ai pas de réponse." };
+}
+
 const settle = async <T>(p: Promise<T>) => { try { return { ok: await p }; } catch (e) { return { error: (e as Error).message }; } };
 
 // Présence (pour MacroDroid) : GET …/dash?presence=<clé du foyer>[&who=<nom Freebox>]
@@ -232,6 +263,7 @@ Deno.serve(async (req) => {
     return json(r, r.error ? 502 : 200);
   }
   if (body.action === "box") return json(await settle(box()));
+  if (body.action === "ask") { const r = await settle(ask(body)); return json(r, r.error ? 502 : 200); }
 
   const [b, t, x, e, w] = await Promise.all([settle(birthdays()), settle(tasks()), settle(box()), settle(events()), settle(wifi())]);
   return json({ birthdays: b, tasks: t, box: x, events: e, wifi: w });

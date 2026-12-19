@@ -389,3 +389,27 @@ body.night .night-screen { display: flex; }
 .outfit .o-temps { font-size: 12px; }
 .outfit .o-extra { font-size: 13px; color: #9fc3ff; }
 .tonight { flex: 0 0 auto; margin-bottom: 14px; }
+
+/* ---------- Claude : écran de conversation ---------- */
+#claude { position: fixed; inset: 0; z-index: 50; background: #000; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+body.claude-on #claude { display: flex; animation: c-in .35s ease-out; }
+@keyframes c-in { from { opacity: 0; } to { opacity: 1; } }
+.c-face { --lx: 0; display: flex; gap: 46px; transform: translateX(calc(var(--lx) * 18px)); transition: transform .6s ease; }
+.c-eye { width: 64px; height: 110px; border-radius: 34px; background: #6fe3ff;
+  box-shadow: 0 0 24px rgba(111,227,255,.65), 0 0 70px rgba(111,227,255,.25);
+  transition: height .18s ease, border-radius .18s ease, transform .18s ease, background .3s; }
+#claude[data-state="wake"] .c-eye { animation: c-open .5s cubic-bezier(.3,1.6,.5,1); }
+@keyframes c-open { from { height: 6px; } to { height: 110px; } }
+#claude[data-state="listen"] .c-eye { animation: c-breathe 2.4s ease-in-out infinite; }
+@keyframes c-breathe { 50% { transform: scaleY(1.06); } }
+.c-face.hear .c-eye { transform: scale(1.08); }
+#claude[data-state="think"] .c-eye { height: 46px; border-radius: 24px; transform: translateY(-18px); background: #a9b6ff; box-shadow: 0 0 24px rgba(169,182,255,.6); }
+#claude[data-state="speak"] .c-eye { height: 96px; }
+.c-face.talk .c-eye { transform: translateY(-5px) scaleY(.92); }
+.c-face.blink .c-eye { height: 6px !important; }
+.c-dots { display: none; gap: 8px; }
+#claude[data-state="think"] .c-dots { display: flex; }
+.c-dots i { width: 9px; height: 9px; border-radius: 50%; background: #a9b6ff; animation: c-dot 1s ease-in-out infinite; }
+.c-dots i:nth-child(2) { animation-delay: .15s; } .c-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes c-dot { 50% { transform: translateY(-8px); opacity: .5; } }
+.c-text { max-width: 80%; min-height: 1.4em; text-align: center; color: #c9d3e6; font-size: 18px; line-height: 1.35; }
