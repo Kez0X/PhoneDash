@@ -366,6 +366,27 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
   throw new Error(errs.join(" | "));
 }
 
+// ---------- Oreille de Doom : transcription de l'audio enregistré par le téléphone (WAV base64) ----------
+async function stt(body: any) {
+  const audio = String(body.audio ?? "");
+  if (!audio || audio.length > 2_000_000) throw new Error("audio absent ou trop long");
+  for (const model of ["gemini-flash-lite-latest", "gemini-flash-latest"]) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST", signal: AbortSignal.timeout(15000),
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },
+      body: JSON.stringify({ contents: [{ parts: [
+        { inlineData: { mimeType: "audio/wav", data: audio } },
+        { text: "Transcris mot pour mot ce que dit la personne, en français. Réponds uniquement par la transcription, sans guillemets. S'il n'y a pas de parole compréhensible, réponds exactement : (rien)" },
+      ] }], generationConfig: { temperature: 0 } }),
+    }).catch(() => null);
+    if (!r?.ok) continue;
+    const d = await r.json();
+    const t = (d.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
+    return { text: /^\(?rien\)?$/i.test(t) ? "" : t };
+  }
+  throw new Error("transcription impossible");
+}
+
 // ---------- Voix de Doom : Gemini TTS, voix « Charon » (homme, posé). PCM 16 bits 24 kHz en base64. ----------
 async function tts(body: any) {
   const voice = env("DOOM_VOICE") || "Charon";
@@ -416,6 +437,7 @@ Deno.serve(async (req) => {
     return json(r, r.error ? 502 : 200);
   }
   if (body.action === "box") return json(await settle(box()));
+  if (body.action === "stt") { const r = await settle(stt(body)); return json(r, r.error ? 502 : 200); }
   if (body.action === "tts") { const r = await settle(tts(body)); return json(r, r.error ? 502 : 200); }
   if (body.action === "do") { const r = await settle(doOp(body.op)); return json(r.error ? { error: r.error } : { ok: { text: r.ok } }, r.error ? 502 : 200); }
   if (body.action === "ask") { const r = await settle(ask(body)); return json(r, r.error ? 502 : 200); }
