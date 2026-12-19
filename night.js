@@ -17,8 +17,8 @@
   }
   // Déplacer légèrement l'heure chaque minute pour ne pas marquer l'écran
   setInterval(() => {
-    el.style.setProperty("--dx", `${Math.round(Math.random() * 40 - 20)}vw`);
-    el.style.setProperty("--dy", `${Math.round(Math.random() * 30 - 15)}vh`);
+    el.style.setProperty("--dx", `${Math.round(Math.random() * 2 - 1)}vw`);
+    el.style.setProperty("--dy", `${Math.round(Math.random() * 2 - 1)}vh`);
   }, 60 * 1000);
   el.addEventListener("pointerdown", () => { peekUntil = Date.now() + PEEK_MS; tick(); });
   tick();

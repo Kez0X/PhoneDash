@@ -376,7 +376,7 @@ html, body {
 .now-line span { position: absolute; left: 0; top: -9px; background: #ff5d5d; color: #fff; font-size: 10px; padding: 1px 4px; border-radius: 4px; }
 
 /* Mode nuit */
-.night-screen { display: none; position: fixed; inset: 0; z-index: 1000; background: #000; align-items: center; justify-content: center; flex-direction: column; gap: 10px; }
+.night-screen { display: none; position: fixed; inset: 0; text-align: center; z-index: 1000; background: #000; align-items: center; justify-content: center; flex-direction: column; gap: 10px; }
 body.night .night-screen { display: flex; }
 #night-time { font-size: 18vh; font-weight: 300; color: #3a3f4b; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 2s; }
 .night-next { color: #2c303a; font-size: 3.2vh; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 2s; }
