@@ -241,14 +241,16 @@ const fmt = (v: string) => v?.length > 10 ? new Date(v).toLocaleString("fr-FR", 
 // ---------- Recherche web gratuite (DuckDuckGo Lite) ----------
 const SEARCH_DECL = { name: "recherche_web", description: "Chercher sur Internet une information récente ou que tu ne connais pas (horaires, prix, résultats, faits, actualité précise…).", parameters: { type: "OBJECT", properties: { requete: { type: "STRING", description: "Requête courte, en français" } }, required: ["requete"] } };
 async function webSearch(q: string) {
-  const strip = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/\s+/g, " ").trim();
-  try {
-    const h = await fetch("https://lite.duckduckgo.com/lite/?kl=fr-fr&q=" + encodeURIComponent(q), { headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64)", "Accept-Language": "fr-FR" }, signal: AbortSignal.timeout(8000) }).then((r) => r.text());
-    const titles = [...h.matchAll(/class='result-link'>([\s\S]*?)<\/a>/g)].map((m) => strip(m[1]));
-    const snips = [...h.matchAll(/class='result-snippet'>([\s\S]*?)<\/td>/g)].map((m) => strip(m[1]));
-    const res = titles.slice(0, 6).map((t, i) => `- ${t} : ${snips[i] ?? ""}`).join("\n");
-    if (res) return res;
-  } catch (e) { console.log("recherche ddg", (e as Error).message); }
+  const strip = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  if (env("TAVILY_API_KEY")) { // Tavily : 1 000 recherches/mois gratuites, fait pour les assistants
+    try {
+      const d = await fetch("https://api.tavily.com/search", { method: "POST", signal: AbortSignal.timeout(10000),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("TAVILY_API_KEY")}` },
+        body: JSON.stringify({ query: q, max_results: 5, include_answer: true, search_depth: "basic" }) }).then((r) => r.json());
+      const res = [d.answer ? `Synthèse : ${d.answer}` : "", ...(d.results ?? []).map((x: any) => `- ${x.title} : ${String(x.content ?? "").slice(0, 400)}`)].filter(Boolean).join("\n");
+      if (res) return res;
+    } catch (e) { console.log("tavily", (e as Error).message); }
+  }
   try { // secours : Wikipédia
     const d = await fetch("https://fr.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" + encodeURIComponent(q), { signal: AbortSignal.timeout(6000) }).then((r) => r.json());
     return (d.query?.search ?? []).map((x: any) => `- ${x.title} (Wikipédia) : ${strip(x.snippet)}`).join("\n") || "Aucun résultat.";
@@ -344,7 +346,7 @@ async function ask(body: any) {
     "Autres agendas (lecture seule) :", ...ag.others.slice(0, 25).map((e: any) => `${e.title}, ${fmt(e.start)} (${e.calendar})`),
     "Tâches à faire (références T…) :", ...ag.tasks.map((t: any) => `${t.ref} : ${t.title}${t.due ? " (pour " + t.due + ")" : ""}`),
   ].join("\n") : "Agenda indisponible.";
-  const system = `Tu es Doom, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
+  let system = `Tu es Doom, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
 Le contexte indique qui te parle (Luka ou Alexandrine) : adresse-toi à cette personne, utilise son prénom de temps en temps (pas à chaque phrase). Si on ne sait pas qui parle, ne devine pas.
 Tu tutoies. Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans liste, sans markdown, sans émoji.
 Tu as accès à Internet via l'outil recherche_web : utilise-le dès qu'il te manque une info (ne dis jamais que tu n'as pas accès à Internet). Résume les résultats à l'oral, sans lire les adresses web.
@@ -355,7 +357,7 @@ ${agendaText}
 Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.`;
   const errs: string[] = [];
   const contents: any[] = [...history, { role: "user", parts: [{ text: question }] }];
-  let searches = 0;
+  let searches = 0, noTools = false;
   for (const { model, think } of tries) {
     for (let step = 0; step < 3; step++) {
       const t0 = Date.now();
@@ -366,7 +368,7 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents,
-          tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL] }],
+          ...(noTools ? {} : { tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL] }] }),
                     generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
       }); } catch (e) { errs.push(`${model} : ${(e as Error).name}`); console.log("gemini", model, "échec", (e as Error).message); break; }
@@ -375,11 +377,12 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
       if (!r.ok) { errs.push(`${model}${think ? "" : "-vite"} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); break; }
       const parts = d.candidates?.[0]?.content?.parts ?? [];
       const call = parts.find((p: any) => p.functionCall)?.functionCall;
-      if (call?.name === "recherche_web" && searches < 2) {
+      if (call?.name === "recherche_web" && !noTools) {
         searches++;
         const res = await webSearch(String(call.args?.requete ?? question));
         console.log("recherche", call.args?.requete, res.slice(0, 200));
-        contents.push({ role: "model", parts }, { role: "user", parts: [{ functionResponse: { name: "recherche_web", response: { resultats: res } } }] });
+        system += `\n\nRésultats de recherche web pour « ${call.args?.requete} » (réponds à partir de ça ; si ce n'est pas dedans, dis-le simplement) :\n${res}`;
+        noTools = true;
         continue;
       }
       if (call && ag) {
@@ -467,6 +470,7 @@ Deno.serve(async (req) => {
     return json(r, r.error ? 502 : 200);
   }
   if (body.action === "box") return json(await settle(box()));
+  if (body.action === "search") return json({ ok: await webSearch(String(body.q ?? "")) });
   if (body.action === "stt") { const r = await settle(stt(body)); return json(r, r.error ? 502 : 200); }
   if (body.action === "tts") { const r = await settle(tts(body)); return json(r, r.error ? 502 : 200); }
   if (body.action === "do") { const r = await settle(doOp(body.op)); return json(r.error ? { error: r.error } : { ok: { text: r.ok } }, r.error ? 502 : 200); }

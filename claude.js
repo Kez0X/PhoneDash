@@ -210,7 +210,7 @@
   }
   async function say(msg, thenListen) {
     if (!open) return;
-    msg = msg.replace(/\bLuka\b/g, "Luuka"); // prononciation : « Luuka », pas « Louka »
+    msg = msg.replace(/\bLuka\b/g, "Lucas"); // prononciation : « Lu-ka » (u français), jamais « Louka »
     const id = ++speakId;
     setState("speak"); text.textContent = msg;
     // 1re phrase à part : Doom commence à parler pendant que la suite se prépare
