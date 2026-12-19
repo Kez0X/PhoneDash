@@ -93,6 +93,19 @@
     return btoa(bin);
   }
   let rounds = 0, speaker = "";
+  const PAGE_RE = {
+    Accueil: /\b(accueil|d[ée]but|principale?|m[ée]t[ée]o|tenue)/i,
+    Trafic: /\b(trafic|tcl|bus|m[ée]tro|tram|transports?)/i,
+    Agenda: /\b(agenda|calendrier|planning|rendez-vous|rdv)/i,
+    Maison: /\b(maison|freebox|box|t[ée]l[ée]s?|fire)/i,
+    "Réseau": /\b(r[ée]seau|wi-?fi|appareils|connect[ée]s)/i,
+    Repas: /\b(repas|menus?|manger|d[îi]ner|recettes?|courses)/i,
+  };
+  function pageFor(q) {
+    if (q.length > 80 || !/\b(page|onglet|montre|affiche|va |aller|mets|remets|retourne|reviens|passe|ouvre)/i.test(q)) return null;
+    const hits = Object.keys(PAGE_RE).filter((k) => PAGE_RE[k].test(q));
+    return hits.length === 1 ? hits[0] : null;
+  }
   // Qui parle ? Voix d'homme → Luka, voix de femme → Alexandrine ; sinon, la seule personne à la maison
   function whoSpeaks(voice) {
     if (voice === "homme") return "Luka";
@@ -118,6 +131,9 @@
     window.__lastQuestion = q;
     if (!open) return;
     if (!q) return followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
+    // changer de page : traité tout de suite sur le téléphone, sans Gemini
+    const page = pageFor(q);
+    if (page) { window.dashGoTo?.(page); return hide(); }
     // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
     if (/\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     think(q);
@@ -130,6 +146,7 @@
     window.__speaker = speaker;
     return [
       speaker ? `C'est ${speaker} qui te parle.` : "On ne sait pas qui parle.",
+      window.DASH_PAGES ? `Pages du tableau de bord : ${window.DASH_PAGES.join(", ")} (page affichée : ${window.dashCurrent?.()}).` : "",
       `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
       `Météo : ${t("#w-temp")} ${t("#w-label")}, ${t("#w-extra")}. Prochains jours : ${t("#w-days")}.`,
       o ? `Tenue conseillée ${o.when.toLowerCase()} : ${o.main}${o.extras.length ? ", " + o.extras.join(", ") : ""} (ressenti ${o.lo} à ${o.hi} °C).` : "",
@@ -148,9 +165,9 @@
     if (pending) {
       const op = pending; pending = null;
       if (/^(oui|ouais|ok|okay|vas-y|d'accord|c'est bon|exact|confirme|parfait|yes)/i.test(q.trim())) {
-        try { const d = await post({ action: "do", op }); if (d.error) throw new Error(d.error); say(d.ok.text, false); }
-        catch { say("Je n'ai pas réussi à le faire, désolé.", false); }
-      } else say("D'accord, je ne change rien.", false);
+        try { const d = await post({ action: "do", op }); window.__doomLog = { op, d }; if (d.error) throw new Error(d.error); say(d.ok.text, false); }
+        catch (e) { window.__doomLog = { op, err: String(e) }; say("Je n'ai pas réussi à le faire, désolé.", false); }
+      } else { window.__doomLog = { op, refus: q }; say("D'accord, je ne change rien.", false); }
       return;
     }
     try {
@@ -163,6 +180,7 @@
       if (d.error) throw new Error(d.error);
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
       pending = d.ok.confirm ?? null;
+      if (d.ok.page && window.dashGoTo?.(d.ok.page)) return hide(); // Gemini a choisi une page
       say(d.ok.text, true);
     } catch (e) {
       say(/GEMINI_API_KEY/.test(e.message) ? "Il me manque ma clé Gemini dans le relais." : "Oups, je n'arrive pas à répondre pour l'instant.");

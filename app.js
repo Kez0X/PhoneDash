@@ -259,6 +259,17 @@
   ["touchstart", "pointerdown", "wheel"].forEach((ev) => pager.addEventListener(ev, onUser, { passive: true }));
   scheduleRotate();
 
+  // Doom peut changer de page : la page reste affichée 3 min avant de reprendre le défilement
+  window.DASH_PAGES = pages.map((p) => p.dataset.title);
+  window.dashCurrent = () => pages[current()]?.dataset.title;
+  window.dashGoTo = (title) => {
+    const i = pages.findIndex((p) => p.dataset.title.toLowerCase() === String(title).toLowerCase());
+    if (i < 0) return false;
+    goTo(i);
+    clearTimeout(rotate); rotate = setTimeout(scheduleRotate, 3 * 60 * 1000);
+    return true;
+  };
+
   // Ouvrir directement une page : …/PhoneDash/#page=maison
   const want = new URLSearchParams(location.hash.slice(1)).get("page");
   const wanted = pages.findIndex((p) => p.dataset.title.toLowerCase() === (want || "").toLowerCase());

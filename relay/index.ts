@@ -46,7 +46,7 @@ async function google(path: string, init: RequestInit = {}) {
   const r = await fetch(`https://www.googleapis.com${path}`, {
     ...init, headers: { Authorization: `Bearer ${gTok.token}`, "Content-Type": "application/json" },
   });
-  if (!r.ok) throw new Error(`Google ${r.status}`);
+  if (!r.ok) { const e = await r.text().catch(() => ""); console.log("google", r.status, path, e.slice(0, 300)); throw new Error(`Google ${r.status} ${e.slice(0, 200)}`); }
   return r.status === 204 ? null : r.json();
 }
 
@@ -257,6 +257,8 @@ async function webSearch(q: string) {
   } catch { return "Recherche indisponible."; }
 }
 
+const PAGE_DECL = { name: "aller_page", description: "Afficher une page du tableau de bord (quand on te demande de montrer, mettre, retourner sur une page ou un sujet).", parameters: { type: "OBJECT", properties: { page: { type: "STRING", enum: ["Accueil", "Trafic", "Agenda", "Maison", "Réseau", "Repas"], description: "Accueil = heure, météo, tenue ; Trafic = TCL ; Agenda = rendez-vous ; Maison = Freebox, Fire TV ; Réseau = Wi-Fi, appareils ; Repas = ce soir, menu de la semaine" } }, required: ["page"] } };
+
 const TOOLS = [{ functionDeclarations: [
   { name: "add_event", description: "Ajouter un événement dans l'agenda principal de Luka.", parameters: { type: "OBJECT", properties: {
     title: { type: "STRING" }, start: { type: "STRING", description: "Heure locale de Paris, AAAA-MM-JJTHH:MM, ou AAAA-MM-JJ si toute la journée" },
@@ -369,7 +371,7 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents,
-          ...(noTools ? {} : { tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL] }] }),
+          ...(noTools ? {} : { tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL, PAGE_DECL] }] }),
                     generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
       }); } catch (e) { errs.push(`${model} : ${(e as Error).name}`); console.log("gemini", model, "échec", (e as Error).message); break; }
@@ -386,6 +388,7 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
         noTools = true;
         continue;
       }
+      if (call?.name === "aller_page") return { text: "Voilà.", page: String(call.args?.page ?? ""), model };
       if (call && ag) {
         const plan = planOp(call, ag);
         if (plan) return { text: plan.summary + " C'est bon ?", confirm: plan.op, model };
@@ -471,6 +474,7 @@ Deno.serve(async (req) => {
     return json(r, r.error ? 502 : 200);
   }
   if (body.action === "box") return json(await settle(box()));
+  if (body.action === "scopes") { await google("/calendar/v3/users/me/calendarList?maxResults=1"); const t = await fetch("https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=" + gTok.token).then((r) => r.json()); return json({ ok: t.scope }); }
   if (body.action === "search") return json({ ok: await webSearch(String(body.q ?? "")) });
   if (body.action === "stt") { const r = await settle(stt(body)); return json(r, r.error ? 502 : 200); }
   if (body.action === "tts") { const r = await settle(tts(body)); return json(r, r.error ? 502 : 200); }
