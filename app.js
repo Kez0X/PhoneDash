@@ -59,7 +59,7 @@
       longitude: cfg.longitude,
       timezone: cfg.timezone,
       current: "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m",
-      hourly: "temperature_2m,weather_code,precipitation_probability,is_day",
+      hourly: "temperature_2m,apparent_temperature,weather_code,precipitation_probability,is_day,wind_speed_10m",
       daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
       forecast_days: "4",
     });
@@ -77,8 +77,10 @@
     $("w-extra").textContent =
       `Ressenti ${Math.round(c.apparent_temperature)}° · Vent ${Math.round(c.wind_speed_10m)} km/h`;
 
-    // Prochaines heures (toutes les 2 h, 6 créneaux)
     const h = d.hourly;
+    renderOutfit(h, c.time);
+
+    // Prochaines heures (toutes les 2 h, 6 créneaux)
     const nowIso = c.time.slice(0, 13); // "YYYY-MM-DDTHH"
     let start = h.time.findIndex((t) => t.slice(0, 13) === nowIso);
     if (start < 0) start = 0;
@@ -110,6 +112,52 @@
           <span class="d-temps"><span class="d-min">${Math.round(dl.temperature_2m_min[i])}°</span> / ${Math.round(dl.temperature_2m_max[i])}°</span>
         </div>`;
     }).join("");
+  }
+
+  // ---------- Tenue du jour (8 h–20 h ; après 19 h, celle de demain) ----------
+  function outfitFor(h, nowIso) {
+    const now = new Date(nowIso);
+    const tomorrow = now.getHours() >= 19;
+    const day = new Date(now); if (tomorrow) day.setDate(day.getDate() + 1);
+    const ymd = day.toLocaleDateString("sv-SE");
+    const idx = h.time.map((t, i) => i).filter((i) => {
+      if (!h.time[i].startsWith(ymd)) return false;
+      const hh = +h.time[i].slice(11, 13);
+      return hh >= 8 && hh <= 20 && (tomorrow || hh >= now.getHours());
+    });
+    if (!idx.length) return null;
+    const feel = idx.map((i) => h.apparent_temperature[i]);
+    const lo = Math.min(...feel), hi = Math.max(...feel);
+    const rainI = idx.filter((i) => h.precipitation_probability[i] >= 50);
+    const rainMax = Math.max(...idx.map((i) => h.precipitation_probability[i]));
+    const snow = idx.some((i) => [71, 73, 75, 77, 85, 86].includes(h.weather_code[i]));
+    const wind = Math.max(...idx.map((i) => h.wind_speed_10m[i]));
+
+    let main, icon;
+    if (lo < 2) { icon = "🧥"; main = "Doudoune, bonnet, écharpe et gants"; }
+    else if (lo < 7) { icon = "🧥"; main = "Manteau chaud et écharpe"; }
+    else if (lo < 12) { icon = "🧥"; main = "Manteau léger et pull"; }
+    else if (lo < 17) { icon = "🧶"; main = "Pull ou veste légère"; }
+    else if (lo < 22) { icon = "👕"; main = hi - lo >= 6 ? "T-shirt, petite veste pour le matin" : "T-shirt et pantalon léger"; }
+    else if (hi < 28) { icon = "👕"; main = "T-shirt et short"; }
+    else { icon = "🩳"; main = "Tenue très légère, casquette et eau"; }
+
+    const extras = [];
+    if (snow) extras.push("🥾 chaussures imperméables");
+    if (rainI.length) {
+      const from = +h.time[rainI[0]].slice(11, 13);
+      extras.push(`☂️ parapluie (pluie ${rainMax} % dès ${from} h)`);
+    } else if (rainMax >= 30) extras.push(`☂️ parapluie dans le sac (${rainMax} %)`);
+    if (wind >= 40) extras.push("🌬️ coupe-vent");
+    return { when: tomorrow ? "Demain" : "Aujourd'hui", icon, main, extras, lo: Math.round(lo), hi: Math.round(hi) };
+  }
+  function renderOutfit(h, nowIso) {
+    const o = outfitFor(h, nowIso);
+    window.DASH_OUTFIT = o; // réutilisable (widgets…)
+    const el = $("w-outfit");
+    if (!o) { el.innerHTML = ""; return; }
+    el.innerHTML = `<span class="o-icon">${o.icon}</span><div><div class="o-main"><span class="muted">${o.when} ·</span> ${o.main}</div>` +
+      (o.extras.length ? `<div class="o-extra">${o.extras.join(" · ")}</div>` : "") + `</div>`;
   }
 
   async function refreshWeather() {

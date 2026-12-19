@@ -381,3 +381,9 @@ html, body {
 body.night .night-screen { display: flex; }
 #night-time { font-size: 18vh; font-weight: 300; color: #3a3f4b; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 2s; }
 .night-next { color: #2c303a; font-size: 3.2vh; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 2s; }
+
+/* Tenue du jour */
+.w-outfit { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.05); font-size: .95em; line-height: 1.25; }
+.w-outfit:empty { display: none; }
+.w-outfit .o-icon { font-size: 1.6em; }
+.w-outfit .o-extra { color: #9fc3ff; font-size: .9em; margin-top: 2px; }
