@@ -1,5 +1,5 @@
 // ============================================================
-// Mode nuit : de 21 h à 7 h, écran noir avec l'heure en gris doux.
+// Mode nuit : de 22 h à 7 h, écran noir avec l'heure en gris doux.
 // Toucher l'écran réveille le tableau de bord pendant 2 minutes.
 // ============================================================
 (() => {
