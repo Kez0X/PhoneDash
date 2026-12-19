@@ -346,11 +346,11 @@ html, body {
 /* Réseau : appareils connectés */
 .page.reseau { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--gap); }
 .net-col { min-height: 0; }
-.net-list { display: flex; flex-direction: column; gap: 6px; overflow: hidden; color: var(--text); }
+.net-list { display: flex; flex-direction: column; gap: 2px; overflow: hidden; color: var(--text); }
 .net-list:not(:has(.dev)) { color: var(--muted); }
-.dev { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.dev { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 8px; padding: 2px 0; font-size: 15px; border-bottom: 1px solid var(--line); }
 .dev:last-child { border-bottom: 0; }
-.dev .ic { font-size: 18px; text-align: center; }
+.dev .ic { font-size: 16px; text-align: center; }
 .dev .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dev .nm.unnamed { color: var(--warm); }
 .dev .meta { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }

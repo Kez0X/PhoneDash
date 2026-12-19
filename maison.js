@@ -57,7 +57,9 @@
   // ---------- Page Réseau ----------
   const ICONS = { smartphone: "📱", workstation: "💻", laptop: "💻", tablet: "📱", television: "📺", multimedia_device: "📺", printer: "🖨️", vg_console: "🎮", ip_camera: "📷", nas: "🗄️", networking_device: "📡", ip_phone: "☎️", car: "🚗", other: "🔌" };
   const icon = (d) => /switch|nintendo|playstation|xbox/i.test(d.name + (d.vendor || "")) ? "🎮"
-    : /fire ?tv|chromecast|t[ée]l[ée]|tv\b/i.test(d.name) ? "📺" : (ICONS[d.type] || "🔌");
+    : /fire ?tv|chromecast|t[ée]l[ée]vision|\btv\b/i.test(d.name) ? "📺"
+    : /iphone|pixel|t[ée]l[ée]phone|galaxy|redmi|xiaomi|honor|oppo|oneplus|android/i.test(d.name) ? "📱"
+    : /tablette|ipad|tab\b/i.test(d.name) ? "📱" : (ICONS[d.type] || "🔌");
   const bars = (dbm) => {
     if (dbm == null) return "";
     const n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1;
