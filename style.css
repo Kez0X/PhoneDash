@@ -298,3 +298,21 @@ html, body {
 .bars { margin-top: auto; height: 60px; display: flex; align-items: flex-end; gap: 6px; }
 .bar { flex: 1; background: var(--line); border-radius: 4px 4px 0 0; }
 .bar.now { background: var(--accent); }
+
+/* Maison : anniversaires, tâches, Freebox */
+.list { display: flex; flex-direction: column; gap: 6px; color: var(--text); overflow: hidden; }
+.list .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.list .row.soon span:first-child { color: var(--warm); font-weight: 600; }
+.task { all: unset; display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); }
+.task > span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box-check { width: 16px; height: 16px; border: 2px solid var(--muted); border-radius: 4px; flex: none; }
+.task.done .box-check { background: var(--accent); border-color: var(--accent); }
+.task.done > span:nth-child(2) { text-decoration: line-through; color: var(--muted); }
+.late { color: #ff7a7a; }
+.box-stats { display: flex; flex-direction: column; gap: 12px; flex: 1; color: var(--text); }
+.box-state::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #ff7a7a; }
+.box-state.up::before { background: #5fd38d; }
+.box-devices strong { font-size: 40px; line-height: 1; }
+.box-rates { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.box-rates div { display: flex; flex-direction: column; }
+.box-rates b { font-size: 26px; }

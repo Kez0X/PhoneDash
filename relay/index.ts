@@ -1,0 +1,146 @@
+// Relais PhoneDash (Supabase Edge Function « dash »)
+// Anniversaires et tâches (Google), état de la Freebox. Protégé par la clé du foyer.
+// Secrets (Edge Functions > Secrets) : GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+// GOOGLE_REFRESH_TOKEN, FREEBOX_APP_TOKEN. Rien de secret dans ce fichier.
+
+const FREEBOX = "https://o8qefu0a.fbxos.fr:19807/api/v16";
+const FREEBOX_APP_ID = "fr.kez0x.phonedash";
+// Autorité intermédiaire de la Freebox (certificat public, pas un secret)
+const FREEBOX_CA = "-----BEGIN CERTIFICATE-----\nMIICTjCCAdOgAwIBAgICEzgwCgYIKoZIzj0EAwIwYTELMAkGA1UEBhMCRlIxDzAN\nBgNVBAgMBkZyYW5jZTEOMAwGA1UEBwwFUGFyaXMxEzARBgNVBAoMCkZyZWVib3gg\nU0ExHDAaBgNVBAMME0ZyZWVib3ggRUNDIFJvb3QgQ0EwHhcNMjQwOTExMTY1NzMw\nWhcNMzQwOTA5MTY1NzMwWjBZMQswCQYDVQQGEwJGUjEPMA0GA1UECAwGRnJhbmNl\nMRMwEQYDVQQKDApGcmVlYm94IFNBMSQwIgYDVQQDDBtGcmVlYm94IEVDQyBJbnRl\ncm1lZGlhdGUgQ0EwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAASZh/Apn56RulcNKDqV\ngVqTDusvVQK9kIgJD39MzpnbsxMWv16RKs5JXGNb21z5QsmDnKcjZt9TE+BPh4l0\nKDmMtAL5q+I/r0lFuJE7JohWN47rPWb7hOl2N9RDY+6HqQyjZjBkMB0GA1UdDgQW\nBBT6m56/7eLixv5eBCT7XHDeHaItXTAfBgNVHSMEGDAWgBTIB3c2GlbV6EIh2ErE\nMJvFxMz/QTASBgNVHRMBAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwIBhjAKBggq\nhkjOPQQDAgNpADBmAjEAxxMePcul3xoJAWMai6KPFNSV+MJnNxJ1dxpcWxE04E4a\nry3KEvz2sAAtrf44kR3KAjEAjRTZoi4ZHKlOML1XBo20FGkVZjWmNxVWncYiFvg8\nVFlUKziUxvOt/CVZaq0j7mJS\n-----END CERTIFICATE-----";
+const env = (k: string) => Deno.env.get(k) ?? "";
+const cors = {
+  "Access-Control-Allow-Origin": "https://kez0x.github.io",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+async function keyOk(key: string) {
+  if (!key) return false;
+  const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/dash_check_key`, {
+    method: "POST",
+    headers: { apikey: env("SUPABASE_ANON_KEY"), Authorization: `Bearer ${env("SUPABASE_ANON_KEY")}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_key: key }),
+  });
+  return r.ok && (await r.json()) === true;
+}
+
+// ---------- Google ----------
+let gTok = { token: "", exp: 0 };
+async function google(path: string, init: RequestInit = {}) {
+  if (Date.now() > gTok.exp) {
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      body: new URLSearchParams({
+        client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"),
+        refresh_token: env("GOOGLE_REFRESH_TOKEN"), grant_type: "refresh_token",
+      }),
+    });
+    const t = await r.json();
+    if (!t.access_token) throw new Error("Google : jeton refusé");
+    gTok = { token: t.access_token, exp: Date.now() + (t.expires_in - 60) * 1000 };
+  }
+  const r = await fetch(`https://www.googleapis.com${path}`, {
+    ...init, headers: { Authorization: `Bearer ${gTok.token}`, "Content-Type": "application/json" },
+  });
+  if (!r.ok) throw new Error(`Google ${r.status}`);
+  return r.status === 204 ? null : r.json();
+}
+
+async function birthdays() {
+  const now = new Date();
+  const max = new Date(now.getTime() + 366 * 864e5);
+  const items: any[] = [];
+  let page = "";
+  do {
+    const q = new URLSearchParams({
+      timeMin: new Date(now.getTime() - 864e5).toISOString(), timeMax: max.toISOString(),
+      singleEvents: "true", orderBy: "startTime", maxResults: "2500",
+      fields: "nextPageToken,items(summary,start,eventType)",
+    });
+    if (page) q.set("pageToken", page);
+    const r = await google(`/calendar/v3/calendars/primary/events?${q}`);
+    items.push(...(r.items ?? []));
+    page = r.nextPageToken ?? "";
+  } while (page);
+  const seen = new Set<string>();
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  return items
+    .filter((e) => e.start?.date && e.start.date >= today &&
+      (e.eventType === "birthday" || /anniv|birthday|🎂/i.test(e.summary ?? "")))
+    .map((e) => ({ date: e.start.date, title: String(e.summary ?? "").replace(/^(🎂\s*)?(anniversaire|anniv\.?)\s*(de\s+|d['’]\s*)?/i, "").trim() || e.summary }))
+    .filter((e) => { const k = e.date + e.title; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((x, y) => x.date.localeCompare(y.date))
+    .slice(0, 5);
+}
+
+async function tasks() {
+  const lists = (await google("/tasks/v1/users/@me/lists")).items ?? [];
+  const out: unknown[] = [];
+  for (const l of lists) {
+    const t = await google(`/tasks/v1/lists/${l.id}/tasks?showCompleted=false&maxResults=50`);
+    for (const x of t.items ?? []) {
+      if (!x.title?.trim()) continue;
+      out.push({ list: l.id, listTitle: l.title, id: x.id, title: x.title, due: x.due?.slice(0, 10) ?? null });
+    }
+  }
+  return out.sort((a: any, b: any) => (a.due ?? "9999").localeCompare(b.due ?? "9999")).slice(0, 12);
+}
+
+// ---------- Freebox ----------
+let fbxClient: Deno.HttpClient | undefined;
+async function fbx(path: string, init: RequestInit = {}, session?: string) {
+  fbxClient ??= Deno.createHttpClient({ caCerts: [FREEBOX_CA] });
+  const r = await fetch(FREEBOX + path, {
+    ...init, client: fbxClient,
+    headers: { "Content-Type": "application/json", ...(session ? { "X-Fbx-App-Auth": session } : {}) },
+  } as RequestInit);
+  const d = await r.json();
+  if (!d.success) throw new Error(`Freebox : ${d.error_code ?? r.status}`);
+  return d.result;
+}
+async function hmacSha1(key: string, msg: string) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const s = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
+  return [...new Uint8Array(s)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+let fbxSession = "";
+async function box() {
+  const read = async () => {
+    const [c, hosts] = await Promise.all([fbx("/connection/", {}, fbxSession), fbx("/lan/browser/pub/", {}, fbxSession)]);
+    return {
+      state: c.state, media: c.media,
+      down: c.rate_down, up: c.rate_up, maxDown: c.bandwidth_down, maxUp: c.bandwidth_up,
+      devices: (hosts ?? []).filter((h: any) => h.active).length,
+    };
+  };
+  if (fbxSession) { try { return await read(); } catch { fbxSession = ""; } }
+  const { challenge } = await fbx("/login/");
+  const s = await fbx("/login/session/", {
+    method: "POST",
+    body: JSON.stringify({ app_id: FREEBOX_APP_ID, password: await hmacSha1(env("FREEBOX_APP_TOKEN"), challenge) }),
+  });
+  fbxSession = s.session_token;
+  return read();
+}
+
+const settle = async <T>(p: Promise<T>) => { try { return { ok: await p }; } catch (e) { return { error: (e as Error).message }; } };
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  let body: any = {};
+  try { body = await req.json(); } catch { /* vide */ }
+  if (!(await keyOk(body.key))) return json({ error: "Clé du foyer invalide" }, 401);
+
+  if (body.action === "task_done") {
+    const r = await settle(google(`/tasks/v1/lists/${encodeURIComponent(body.list)}/tasks/${encodeURIComponent(body.id)}`, {
+      method: "PATCH", body: JSON.stringify({ status: "completed" }),
+    }));
+    return json(r, r.error ? 502 : 200);
+  }
+  if (body.action === "box") return json(await settle(box()));
+
+  const [b, t, x] = await Promise.all([settle(birthdays()), settle(tasks()), settle(box())]);
+  return json({ birthdays: b, tasks: t, box: x });
+});
