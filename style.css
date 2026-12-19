@@ -390,8 +390,8 @@ body.night .night-screen { display: flex; }
 
 /* ---------- Les yeux ---------- */
 .clock { position: relative; }
-.eyes { --gx: 0; --gy: 0; --lvl: 0; --w: 70px; --h: 92px;
-  position: absolute; top: 34px; right: 30px; display: flex; gap: 18px; cursor: pointer;
+.eyes { --gx: 0; --gy: 0; --lvl: 0; --w: 32px; --h: 40px;
+  position: absolute; bottom: 16px; right: 18px; display: flex; align-items: flex-end; gap: 10px; cursor: pointer;
   transform: translateY(calc(var(--lvl) * -6px)) scale(calc(1 + var(--lvl) * .08));
   transition: transform .15s; }
 .eye { position: relative; width: var(--w); height: var(--h); border-radius: 50%; background: #e8ecf6; overflow: hidden;
@@ -399,7 +399,7 @@ body.night .night-screen { display: flex; }
   transition: height .25s, border-radius .25s, background .4s; }
 .pupil { position: absolute; left: 50%; top: 50%; width: 46%; height: 36%; border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #4c6fff 0 18%, #10131a 20%);
-  transform: translate(calc(-50% + var(--gx) * 14px), calc(-50% + var(--gy) * 22px)) scale(calc(1 + var(--lvl) * .35));
+  transform: translate(calc(-50% + var(--gx) * 7px), calc(-50% + var(--gy) * 10px)) scale(calc(1 + var(--lvl) * .35));
   transition: transform .08s linear; }
 .pupil::after { content: ""; position: absolute; width: 22%; height: 22%; left: 22%; top: 18%; border-radius: 50%; background: #fff; }
 .lid { position: absolute; inset: 0 0 auto 0; height: 0; background: #1a1f29; transition: height .09s ease-in; }
@@ -409,11 +409,11 @@ body.night .night-screen { display: flex; }
 .eyes[data-mood="surprised"] .pupil { width: 36%; height: 28%; }
 .eyes[data-mood="happy"] .eye { height: calc(var(--h) * .42); border-radius: 50% 50% 12% 12% / 90% 90% 12% 12%; }
 .eyes[data-mood="happy"] .pupil { top: 85%; }
-.eyes[data-mood="sleep"] .eye { height: 6px; background: #3a3f4b; box-shadow: none; margin-top: calc(var(--h) / 2); }
+.eyes[data-mood="sleep"] .eye { height: 4px; background: #3a3f4b; box-shadow: none; }
 .eyes[data-mood="sleep"] .pupil { display: none; }
-.zzz { display: none; position: absolute; right: -26px; top: -6px; color: #3a3f4b; font: 600 20px system-ui; }
+.zzz { display: none; position: absolute; right: -16px; top: -18px; color: #3a3f4b; font: 600 13px system-ui; }
 .zzz span { font-size: .8em; margin-left: 2px; }
 .eyes[data-mood="sleep"] .zzz { display: block; animation: zzz 3s ease-in-out infinite; }
 @keyframes zzz { 0%,100% { transform: translateY(0); opacity: .4; } 50% { transform: translateY(-8px); opacity: 1; } }
-.night-eyes { position: static; justify-content: center; margin-bottom: 3vh; --w: 50px; --h: 64px; }
+.night-eyes { position: static; justify-content: center; margin-bottom: 3vh; --w: 26px; --h: 32px; }
 .night-eyes .eye { background: #3a3f4b; }
