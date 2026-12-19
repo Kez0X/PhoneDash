@@ -63,8 +63,8 @@
       <div class="box-state ${b.state === "up" ? "up" : "down"}">${b.state === "up" ? "Connecté" : "Hors ligne"} <span class="muted small">${b.media === "ftth" ? "fibre" : esc(b.media || "")}</span></div>
       <div class="box-devices"><strong>${b.devices}</strong> <span class="muted">appareils connectés</span></div>
       <div class="box-rates">
-        <div><span class="muted small">↓ Descendant</span><b>${mbit(b.down)}</b> <span class="small muted">Mb/s</span></div>
-        <div><span class="muted small">↑ Montant</span><b>${mbit(b.up)}</b> <span class="small muted">Mb/s</span></div>
+        <div><span class="muted small">↓</span><b>${mbit(b.down)}</b> <span class="small muted">Mb/s</span></div>
+        <div><span class="muted small">↑</span><b>${mbit(b.up)}</b> <span class="small muted">Mb/s</span></div>
       </div>`;
   }
 

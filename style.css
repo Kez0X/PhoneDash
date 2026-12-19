@@ -336,3 +336,9 @@ html, body {
 .ev.allday { border-left-width: 0; background: color-mix(in srgb, var(--c, var(--accent)) 30%, transparent); }
 .ev.past { opacity: .45; }
 .agenda-day .none { color: var(--muted); font-size: 12px; }
+/* Freebox compacte */
+.box-stats { gap: 8px; }
+.box-devices strong { font-size: 32px; }
+.box-rates { margin-top: 0; }
+.box-rates div { flex-direction: row; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.box-rates b { font-size: 20px; }
