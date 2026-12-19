@@ -6,7 +6,7 @@ import base64, hashlib, http.server, json, os, secrets, subprocess, urllib.parse
 
 CONF = os.path.expanduser("~/.config/phonedash")
 client = json.load(open(f"{CONF}/google_client.json"))["installed"]
-SCOPES = "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/tasks"
+SCOPES = "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks"
 verifier = secrets.token_urlsafe(64)
 challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
 state = secrets.token_urlsafe(16)
