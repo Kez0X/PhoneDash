@@ -221,7 +221,12 @@ async function news(q: string) {
 async function ask(body: any) {
   const keyG = env("GEMINI_API_KEY");
   if (!keyG) throw new Error("GEMINI_API_KEY manquant");
-  const models = [env("GEMINI_MODEL"), "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash"].filter(Boolean);
+  // Du plus rapide au plus lent ; « think: 0 » coupe la réflexion (refusé par certains modèles → essai suivant).
+  const tries = [
+    ...(env("GEMINI_MODEL") ? [{ model: env("GEMINI_MODEL"), think: true }] : []),
+    { model: "gemini-flash-lite-latest", think: false }, { model: "gemini-flash-latest", think: false },
+    { model: "gemini-flash-lite-latest", think: true }, { model: "gemini-flash-latest", think: true },
+  ];
   const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
     .filter((m: any) => m && typeof m.text === "string" && (m.role === "user" || m.role === "model"))
     .map((m: any) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) }] }));
@@ -232,22 +237,21 @@ Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans l
 Pour l'actualité, appuie-toi sur les titres récents fournis, de façon neutre et équilibrée, en citant la source à l'oral si utile.
 Informations du tableau de bord : ${ctx}${await news(question)}`;
   const errs: string[] = [];
-  for (const model of models) {
-    for (const search of [false]) {
+  for (const { model, think } of tries) {
+    {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": keyG },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [...history, { role: "user", parts: [{ text: question }] }],
-          ...(search ? { tools: [{ google_search: {} }] } : {}),
-          generationConfig: { maxOutputTokens: 2048, temperature: 0.6 },
+                    generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
       });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) { errs.push(`${model}${search ? "+recherche" : ""} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); continue; }
+      if (!r.ok) { errs.push(`${model}${think ? "" : "-vite"} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); continue; }
       const text = (d.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
-      return { text: text || "Désolé, je n'ai pas de réponse.", model, search };
+      return { text: text || "Désolé, je n'ai pas de réponse.", model, think };
     }
   }
   throw new Error(errs.join(" | "));
