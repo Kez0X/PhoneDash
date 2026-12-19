@@ -167,8 +167,11 @@
       const node = ctx.createScriptProcessor(4096, 1, 1);
       node.onaudioprocess = (e) => { try { r.acceptWaveform(e.inputBuffer); } catch {} };
       // Micro plus sensible : on amplifie le son avant la reconnaissance du mot de réveil
-      const gain = ctx.createGain(); gain.gain.value = 3;
-      ctx.createMediaStreamSource(stream).connect(gain).connect(node); node.connect(ctx.destination);
+      // gain fort (×10) pour entendre à 1–2 m, puis compresseur pour ne pas saturer quand on parle près
+      const gain = ctx.createGain(); gain.gain.value = 10;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -24; comp.knee.value = 20; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.25;
+      ctx.createMediaStreamSource(stream).connect(gain).connect(comp).connect(node); node.connect(ctx.destination);
       wake = { stream, ctx, node, r };
       document.body.classList.add("claude-ready");
     } catch (e) {
