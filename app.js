@@ -167,13 +167,14 @@
   addEventListener("resize", () => goTo(current(), false));
   update();
 
-  // Défilement automatique : page suivante toutes les minutes (en boucle).
+  // Défilement automatique : page suivante toutes les 30 secondes (en boucle).
   // Un geste de l'utilisateur remet le compteur à zéro.
-  const ROTATE_MS = 60 * 1000;
+  const ROTATE_MS = 30 * 1000;
   let rotate, auto = false;
   const scheduleRotate = () => {
     clearTimeout(rotate);
     rotate = setTimeout(() => {
+      if (document.body.classList.contains("night")) return scheduleRotate();
       auto = true;
       // Page suivante, en sautant celles marquées data-skip (ex. Trafic sans alerte)
       let next = current();

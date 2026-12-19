@@ -365,3 +365,19 @@ html, body {
 .wifi-qr .qr { width: auto; height: 100%; max-height: 100%; aspect-ratio: 1; max-width: 50%; }
 .wifi-qr > div:last-child { display: flex; flex-direction: column; justify-content: center; min-width: 0; font-size: 14px; }
 .wifi-qr .pw { font-size: 13px; }
+
+/* Prochain événement (Accueil) */
+.next-event { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--text); min-width: 0; }
+.next-event:empty { display: none; }
+.ne-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.ne-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Trait de l'heure actuelle dans l'agenda */
+.now-line { position: relative; height: 0; border-top: 2px solid #ff5d5d; margin: 6px 0; }
+.now-line span { position: absolute; left: 0; top: -9px; background: #ff5d5d; color: #fff; font-size: 10px; padding: 1px 4px; border-radius: 4px; }
+
+/* Mode nuit */
+.night-screen { display: none; position: fixed; inset: 0; z-index: 1000; background: #000; align-items: center; justify-content: center; flex-direction: column; gap: 10px; }
+body.night .night-screen { display: flex; }
+#night-time { font-size: 18vh; font-weight: 300; color: #3a3f4b; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 2s; }
+.night-next { color: #2c303a; font-size: 3.2vh; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 2s; }

@@ -100,9 +100,28 @@
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const wd = new Intl.DateTimeFormat("fr-FR", { weekday: "short" });
   const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  let lastEvents = [];
+  function renderNext() {
+    const now = new Date();
+    const next = lastEvents.find((e) => !e.allDay && !e.birthday && new Date(e.end) > now);
+    const el = $("next-event");
+    const night = $("night-next");
+    if (!next) { el.innerHTML = ""; if (night) night.textContent = ""; return; }
+    const s = new Date(next.start);
+    const mins = Math.round((s - now) / 60000);
+    const rel = s <= now ? "en cours"
+      : mins < 60 ? `dans ${mins} min`
+      : mins < 24 * 60 && s.getDate() === now.getDate() ? `dans ${Math.floor(mins / 60)} h${mins % 60 ? String(mins % 60).padStart(2, "0") : ""}`
+      : `${wd.format(s)} ${s.getDate()} à ${hm(s)}`;
+    el.innerHTML = `<span class="ne-dot" style="--c:${esc(next.color || "#7aa2ff")}"></span><span class="ne-title">${esc(next.title)}</span> <span class="muted">${rel}</span>`;
+    if (night) night.textContent = `${next.title} · ${rel}`;
+  }
+
   function renderEvents(r) {
     const el = $("agenda-week");
     if (r.error) { el.innerHTML = `<div class="small muted">${esc(r.error)}</div>`; return; }
+    lastEvents = r.ok;
+    renderNext();
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const now = new Date();
     const days = [...Array(7)].map((_, i) => new Date(today.getTime() + i * 864e5));
@@ -117,6 +136,15 @@
         const s = new Date(e.start), f = new Date(e.end);
         return `<div class="ev ${f < now ? "past" : ""}" ${c}><span class="t">${hm(s)} – ${hm(f)}</span><span class="n">${name}</span></div>`;
       }).join("") || `<div class="none">—</div>`;
+      if (i === 0) {
+        // Trait « maintenant » : inséré avant le premier événement horaire pas encore commencé
+        const idx = list.findIndex((e) => !e.allDay && new Date(e.start) > now);
+        const parts = items.startsWith("<div class=\"none\"") ? [] : items.split(/(?=<div class="ev)/);
+        const line = `<div class="now-line"><span>${hm(now)}</span></div>`;
+        const at = idx === -1 ? parts.length : idx;
+        parts.splice(at, 0, line);
+        return `<section class="agenda-day is-today"><h3>aujourd'hui<b>${d.getDate()}</b></h3>${parts.join("")}</section>`;
+      }
       return `<section class="agenda-day ${i === 0 ? "is-today" : ""}"><h3>${i === 0 ? "aujourd'hui" : wd.format(d)}<b>${d.getDate()}</b></h3>${items}</section>`;
     }).join("");
   }
@@ -158,6 +186,7 @@
 
   refreshAll();
   setInterval(refreshAll, 5 * 60 * 1000);
+  setInterval(() => { renderNext(); if (lastEvents.length) renderEvents({ ok: lastEvents }); }, 60 * 1000);
   setInterval(refreshBox, 20 * 1000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshAll(); });
 })();
