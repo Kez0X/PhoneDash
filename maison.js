@@ -74,9 +74,9 @@
   }
   function renderNetwork(r) {
     if (r.error || !r.ok.main) return;
-    const who = (window.DASH_CONFIG?.presenceDevice || "").toLowerCase();
-    if (who) {
-      const home = [...r.ok.main, ...r.ok.guest].some((d) => d.name.toLowerCase() === who);
+    const who = (window.DASH_CONFIG?.presenceDevices || []).map((n) => n.toLowerCase());
+    if (who.length) {
+      const home = [...r.ok.main, ...r.ok.guest].some((d) => who.includes(d.name.toLowerCase()));
       window.dispatchEvent(new CustomEvent("dash:presence", { detail: home }));
     }
     $("net-main").innerHTML = devList(r.ok.main, "Aucun appareil");

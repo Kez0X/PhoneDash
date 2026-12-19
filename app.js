@@ -126,14 +126,13 @@
   function setStatus(msg) { $("status").textContent = msg; }
 
   // ---------- Garder l'écran allumé seulement quand quelqu'un est là ----------
-  // Présent = le téléphone de Luka est sur le Wi-Fi de la maison (info Freebox, page Maison), de 7 h à 21 h,
+  // Présent = le téléphone de Luka est sur le Wi-Fi de la maison (info Freebox, page Maison)
   // ou l'écran a été touché / réveillé dans les 10 dernières minutes.
   // Sinon on lâche l'écran : Android l'éteint après son délai de veille.
   const TOUCH_MS = 10 * 60 * 1000;
   let lock = null, lastTouch = Date.now(), ownerHome = null;
-  // La présence du téléphone ne compte que de 7 h à 21 h ; la nuit, seul un toucher garde l'écran.
-  const daytime = () => { const h = new Date().getHours(); return h >= 7 && h < 21; };
-  const wanted = () => (ownerHome === true && daytime()) || Date.now() - lastTouch < TOUCH_MS;
+  // Jour et nuit : écran gardé si un des téléphones de la maison est là (la nuit, c'est l'affichage de nuit).
+  const wanted = () => ownerHome === true || Date.now() - lastTouch < TOUCH_MS;
   async function syncWake() {
     if (document.visibilityState !== "visible") return;
     if (wanted() && !lock && "wakeLock" in navigator) {

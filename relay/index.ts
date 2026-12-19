@@ -203,13 +203,14 @@ const settle = async <T>(p: Promise<T>) => { try { return { ok: await p }; } cat
 
 // Présence (pour MacroDroid) : GET …/dash?presence=<clé du foyer>[&who=<nom Freebox>]
 // Répond « 1 » si l'appareil est connecté au Wi-Fi de la maison, sinon « 0 ».
-const PRESENCE_DEFAULT = "Téléphone portable Luka";
+const PRESENCE_DEFAULT = ["Téléphone portable Luka", "iPhone Alexandrine"];
 async function presence(url: URL) {
   if (!(await keyOk(url.searchParams.get("presence") ?? ""))) return new Response("cle", { status: 401 });
-  const who = (url.searchParams.get("who") || PRESENCE_DEFAULT).toLowerCase();
+  const w = url.searchParams.get("who");
+  const who = (w ? [w] : PRESENCE_DEFAULT).map((n) => n.toLowerCase());
   try {
     const b = await box();
-    const home = [...b.main, ...b.guest].some((d: any) => d.name.toLowerCase() === who);
+    const home = [...b.main, ...b.guest].some((d: any) => who.includes(d.name.toLowerCase()));
     return new Response(home ? "1" : "0", { headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
   } catch {
     return new Response("err", { status: 502 });

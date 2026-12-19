@@ -8,11 +8,11 @@ Liste établie le 19 décembre 2026, pour la session de l'après-midi.
 - [ ] Renommer dans Freebox OS les deux « Fire TV Stick » (salon / chambre).
 
 ## Tableau de bord
-- [ ] Écran : MacroDroid (gratuit) → luminosité au minimum à 21 h, normale à 7 h, et réveil d'un geste devant le capteur de proximité. L'écran du Poco est un LCD : le noir du mode nuit éclaire encore un peu.
+- [ ] Écran : MacroDroid (gratuit) → luminosité au minimum à 22 h, normale à 7 h, et réveil d'un geste devant le capteur de proximité. L'écran du Poco est un LCD : le noir du mode nuit éclaire encore un peu.
 - [x] Défilement automatique : sauter la page Trafic quand il n'y a aucune alerte.
 - [x] Agenda : trait de l'heure actuelle + « Prochain » rendez-vous sur l'Accueil.
 - [x] Défilement toutes les 30 s.
-- [x] Mode nuit 21 h → 7 h (écran noir, heure en gris ; aperçu avec #nuit).
+- [x] Mode nuit 22 h → 7 h (écran noir, heure en gris ; aperçu avec #nuit).
 - [ ] Sport : se remplira quand les séances seront saisies dans Pingo.
 - [ ] Consommation d'électricité (Linky / compte Enedis, solution gratuite à choisir).
 - [ ] Déployer le relais Supabase depuis le dépôt (connexion de la CLI Supabase) au lieu de l'éditeur web.

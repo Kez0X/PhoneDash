@@ -3,7 +3,7 @@
 // Toucher l'écran réveille le tableau de bord pendant 2 minutes.
 // ============================================================
 (() => {
-  const START = 21, END = 7, PEEK_MS = 2 * 60 * 1000;
+  const START = 22, END = 7, PEEK_MS = 2 * 60 * 1000;
   const el = document.getElementById("night");
   const t = document.getElementById("night-time");
   let peekUntil = 0;
