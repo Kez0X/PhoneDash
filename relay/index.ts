@@ -328,7 +328,7 @@ async function ask(body: any) {
     "Tâches à faire (références T…) :", ...ag.tasks.map((t: any) => `${t.ref} : ${t.title}${t.due ? " (pour " + t.due + ")" : ""}`),
   ].join("\n") : "Agenda indisponible.";
   const system = `Tu es Doom, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
-Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans liste, sans markdown, sans émoji.
+Tu tutoies. Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans liste, sans markdown, sans émoji.
 Pour l'actualité, appuie-toi sur les titres récents fournis, de façon neutre et équilibrée, en citant la source à l'oral si utile.
 Informations du tableau de bord : ${ctx}${await news(question)}
 Nous sommes le ${fmt(parisNow() + ":00+01:00")} (heure de Paris, ${parisNow()}).
