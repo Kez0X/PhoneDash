@@ -391,7 +391,7 @@ body.night .night-screen { display: flex; }
 /* ---------- Les yeux ---------- */
 .clock { position: relative; }
 .eyes { --gx: 0; --gy: 0; --lvl: 0; --w: 32px; --h: 40px;
-  position: absolute; bottom: 16px; right: 18px; display: flex; align-items: flex-end; gap: 10px; cursor: pointer;
+  position: absolute; bottom: 18px; right: 14px; display: flex; align-items: flex-end; gap: 8px; cursor: pointer;
   transform: translateY(calc(var(--lvl) * -6px)) scale(calc(1 + var(--lvl) * .08));
   transition: transform .15s; }
 .eye { position: relative; width: var(--w); height: var(--h); border-radius: 50%; background: #e8ecf6; overflow: hidden;
