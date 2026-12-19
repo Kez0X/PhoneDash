@@ -285,7 +285,7 @@ html, body {
   grid-template-rows: 1fr 1fr;
   grid-template-areas:
     "sport birthdays box"
-    "sport tasks     box";
+    "sport tasks     wifi";
 }
 .sport { grid-area: sport; }
 .birthdays { grid-area: birthdays; }
@@ -316,3 +316,24 @@ html, body {
 .box-rates { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .box-rates div { display: flex; flex-direction: column; }
 .box-rates b { font-size: 26px; }
+
+.wifi { grid-area: wifi; }
+#wifi-body.wifi-qr { display: flex; gap: 14px; align-items: center; flex: 1; color: var(--text); }
+.wifi-qr .qr { width: 132px; height: 132px; flex: none; background: #fff; border-radius: 8px; padding: 4px; }
+.wifi-qr .qr svg { width: 100%; height: 100%; display: block; }
+.wifi-qr .pw { font-family: ui-monospace, monospace; font-size: 15px; word-break: break-all; }
+
+/* Agenda : 7 jours */
+.page.agenda { padding: var(--gap); }
+.agenda-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 100%; }
+.agenda-day { background: var(--card); border-radius: 14px; padding: 10px 8px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; min-width: 0; }
+.agenda-day.today { outline: 2px solid var(--accent); }
+.agenda-day h3 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: capitalize; }
+.agenda-day h3 b { display: block; font-size: 26px; color: var(--text); line-height: 1.1; }
+.agenda-day.today h3 b { color: var(--accent); }
+.ev { border-left: 3px solid var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent); border-radius: 6px; padding: 4px 6px; font-size: 13px; color: var(--text); overflow: hidden; }
+.ev .t { display: block; font-size: 11px; color: var(--muted); }
+.ev .n { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ev.allday { border-left-width: 0; background: color-mix(in srgb, var(--c, var(--accent)) 30%, transparent); }
+.ev.past { opacity: .45; }
+.agenda-day .none { color: var(--muted); font-size: 12px; }

@@ -3,6 +3,8 @@
 // Secrets (Edge Functions > Secrets) : GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
 // GOOGLE_REFRESH_TOKEN, FREEBOX_APP_TOKEN. Rien de secret dans ce fichier.
 
+import QRCode from "npm:qrcode@1.5.4";
+
 const FREEBOX = "https://o8qefu0a.fbxos.fr:19807/api/v16";
 const FREEBOX_APP_ID = "fr.kez0x.phonedash";
 // Autorité intermédiaire de la Freebox (certificat public, pas un secret)
@@ -75,6 +77,30 @@ async function birthdays() {
     .slice(0, 5);
 }
 
+async function events() {
+  const cals = ((await google("/calendar/v3/users/me/calendarList?fields=items(id,summary,summaryOverride,backgroundColor,selected)")).items ?? [])
+    .filter((c: any) => c.selected !== false && !/#weeknum@/.test(c.id));
+  const start = new Date(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }) + "T00:00:00+01:00");
+  const end = new Date(start.getTime() + 7 * 864e5);
+  const lists = await Promise.all(cals.map(async (c: any) => {
+    const q = new URLSearchParams({
+      timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime",
+      maxResults: "100", fields: "items(summary,start,end,eventType,status)",
+    });
+    const r = await google(`/calendar/v3/calendars/${encodeURIComponent(c.id)}/events?${q}`);
+    return (r.items ?? []).filter((e: any) => e.status !== "cancelled").map((e: any) => ({
+      title: e.summary ?? "(sans titre)",
+      allDay: !!e.start?.date,
+      start: e.start?.date ?? e.start?.dateTime,
+      end: e.end?.date ?? e.end?.dateTime,
+      birthday: e.eventType === "birthday" || /anniv|birthday|🎂/i.test(e.summary ?? ""),
+      color: c.backgroundColor ?? null,
+      calendar: c.summaryOverride ?? c.summary,
+    }));
+  }));
+  return lists.flat().sort((a, b) => String(a.start).localeCompare(String(b.start)));
+}
+
 async function tasks() {
   const lists = (await google("/tasks/v1/users/@me/lists")).items ?? [];
   const out: unknown[] = [];
@@ -106,23 +132,42 @@ async function hmacSha1(key: string, msg: string) {
   return [...new Uint8Array(s)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 let fbxSession = "";
+let fbxLogin: Promise<void> | null = null;
+async function ensureFbx(force = false) {
+  if (fbxSession && !force) return;
+  fbxLogin ??= (async () => {
+    const { challenge } = await fbx("/login/");
+    const s = await fbx("/login/session/", {
+      method: "POST",
+      body: JSON.stringify({ app_id: FREEBOX_APP_ID, password: await hmacSha1(env("FREEBOX_APP_TOKEN"), challenge) }),
+    });
+    fbxSession = s.session_token;
+  })().finally(() => { fbxLogin = null; });
+  await fbxLogin;
+}
+// Appel avec session ; reconnexion une fois si la session a expiré
+async function fbxAuth(path: string) {
+  await ensureFbx();
+  try { return await fbx(path, {}, fbxSession); }
+  catch { await ensureFbx(true); return fbx(path, {}, fbxSession); }
+}
 async function box() {
-  const read = async () => {
-    const [c, hosts] = await Promise.all([fbx("/connection/", {}, fbxSession), fbx("/lan/browser/pub/", {}, fbxSession)]);
-    return {
-      state: c.state, media: c.media,
-      down: c.rate_down, up: c.rate_up, maxDown: c.bandwidth_down, maxUp: c.bandwidth_up,
-      devices: (hosts ?? []).filter((h: any) => h.active).length,
-    };
+  const [c, hosts] = await Promise.all([fbxAuth("/connection/"), fbxAuth("/lan/browser/pub/")]);
+  return {
+    state: c.state, media: c.media,
+    down: c.rate_down, up: c.rate_up, maxDown: c.bandwidth_down, maxUp: c.bandwidth_up,
+    devices: (hosts ?? []).filter((h: any) => h.active).length,
   };
-  if (fbxSession) { try { return await read(); } catch { fbxSession = ""; } }
-  const { challenge } = await fbx("/login/");
-  const s = await fbx("/login/session/", {
-    method: "POST",
-    body: JSON.stringify({ app_id: FREEBOX_APP_ID, password: await hmacSha1(env("FREEBOX_APP_TOKEN"), challenge) }),
-  });
-  fbxSession = s.session_token;
-  return read();
+}
+async function wifi() {
+  const [bss, keys] = await Promise.all([fbxAuth("/wifi/bss/"), fbxAuth("/wifi/custom_key/")]);
+  const guest = (keys ?? []).find((k: any) => k.key);
+  const ssid = (bss ?? []).map((b: any) => b.config?.ssid).find(Boolean);
+  if (!guest || !ssid) return null;
+  const esc = (v: string) => v.replace(/([\\;,:"])/g, "\\$1");
+  const text = `WIFI:T:WPA;S:${esc(ssid)};P:${esc(guest.key)};;`;
+  const svg = await QRCode.toString(text, { type: "svg", margin: 1, color: { dark: "#000000", light: "#ffffff" } });
+  return { ssid, password: guest.key, description: guest.params?.description ?? "", remaining: guest.remaining ?? null, svg };
 }
 
 const settle = async <T>(p: Promise<T>) => { try { return { ok: await p }; } catch (e) { return { error: (e as Error).message }; } };
@@ -141,6 +186,6 @@ Deno.serve(async (req) => {
   }
   if (body.action === "box") return json(await settle(box()));
 
-  const [b, t, x] = await Promise.all([settle(birthdays()), settle(tasks()), settle(box())]);
-  return json({ birthdays: b, tasks: t, box: x });
+  const [b, t, x, e, w] = await Promise.all([settle(birthdays()), settle(tasks()), settle(box()), settle(events()), settle(wifi())]);
+  return json({ birthdays: b, tasks: t, box: x, events: e, wifi: w });
 });

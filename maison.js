@@ -68,12 +68,48 @@
       </div>`;
   }
 
+  // ---------- Agenda : 7 jours ----------
+  const pad = (n) => String(n).padStart(2, "0");
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const wd = new Intl.DateTimeFormat("fr-FR", { weekday: "short" });
+  const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  function renderEvents(r) {
+    const el = $("agenda-week");
+    if (r.error) { el.innerHTML = `<div class="small muted">${esc(r.error)}</div>`; return; }
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const now = new Date();
+    const days = [...Array(7)].map((_, i) => new Date(today.getTime() + i * 864e5));
+    el.innerHTML = days.map((d, i) => {
+      const key = ymd(d);
+      const list = r.ok.filter((e) => e.allDay ? e.start <= key && e.end > key : ymd(new Date(e.start)) === key);
+      list.sort((a, b) => (b.allDay - a.allDay) || String(a.start).localeCompare(String(b.start)));
+      const items = list.map((e) => {
+        const c = e.color ? `style="--c:${esc(e.color)}"` : "";
+        const name = `${e.birthday ? "🎂 " : ""}${esc(e.title)}`;
+        if (e.allDay) return `<div class="ev allday" ${c}><span class="n">${name}</span></div>`;
+        const s = new Date(e.start), f = new Date(e.end);
+        return `<div class="ev ${f < now ? "past" : ""}" ${c}><span class="t">${hm(s)} – ${hm(f)}</span><span class="n">${name}</span></div>`;
+      }).join("") || `<div class="none">—</div>`;
+      return `<section class="agenda-day ${i === 0 ? "today" : ""}"><h3>${i === 0 ? "aujourd'hui" : wd.format(d)}<b>${d.getDate()}</b></h3>${items}</section>`;
+    }).join("");
+  }
+
+  function renderWifi(r) {
+    const el = $("wifi-body");
+    if (r.error) { el.innerHTML = `<span class="small muted">${esc(r.error)}</span>`; return; }
+    if (!r.ok) { el.className = "muted small"; el.textContent = "Pas encore d'accès invité sur la Freebox"; return; }
+    el.className = "wifi-qr";
+    el.innerHTML = `<div class="qr">${r.ok.svg}</div>
+      <div><div class="muted small">Réseau</div><div>${esc(r.ok.ssid)}</div>
+      <div class="muted small" style="margin-top:8px">Mot de passe</div><div class="pw">${esc(r.ok.password)}</div></div>`;
+  }
+
   async function refreshAll() {
     try {
       const d = await call({});
-      renderBirthdays(d.birthdays); renderTasks(d.tasks); renderBox(d.box);
+      renderBirthdays(d.birthdays); renderTasks(d.tasks); renderBox(d.box); renderEvents(d.events); renderWifi(d.wifi);
     } catch (e) {
-      for (const id of ["birthdays-body", "tasks-body", "box-body"]) $(id).innerHTML = `<span class="small muted">${esc(e.message)}</span>`;
+      for (const id of ["birthdays-body", "tasks-body", "box-body", "wifi-body", "agenda-week"]) $(id).innerHTML = `<span class="small muted">${esc(e.message)}</span>`;
     }
   }
   async function refreshBox() {
