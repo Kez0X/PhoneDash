@@ -82,6 +82,9 @@
   }
 
   function renderAlerts(alerts) {
+    // Le défilement automatique saute la page Trafic quand tout roule
+    const page = document.querySelector('.page[data-title="Trafic"]');
+    if (page) page.dataset.skip = alerts.length ? "" : "1";
     if (!alerts.length) {
       $("tcl-alerts").innerHTML = `<div class="ok-big">✓ Trafic normal sur ${cfg.lines.map((l) => l.label).join(", ")}</div>`;
       return;

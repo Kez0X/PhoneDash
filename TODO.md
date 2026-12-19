@@ -9,7 +9,7 @@ Liste établie le 19 décembre 2026, pour la session de l'après-midi.
 
 ## Tableau de bord
 - [ ] Écran qui s'allume tout seul quand on arrive (MacroDroid gratuit, ou détection du téléphone perso sur le Wi-Fi via la Freebox).
-- [ ] Défilement automatique : sauter la page Trafic quand il n'y a aucune alerte ? Durée par page réglable.
+- [x] Défilement automatique : sauter la page Trafic quand il n'y a aucune alerte.
 - [ ] Agenda : afficher aussi la semaine suivante, ou l'heure actuelle en trait dans la journée.
 - [ ] Sport : se remplira quand les séances seront saisies dans Pingo.
 - [ ] Consommation d'électricité (Linky / compte Enedis, solution gratuite à choisir).

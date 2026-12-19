@@ -175,7 +175,13 @@
     clearTimeout(rotate);
     rotate = setTimeout(() => {
       auto = true;
-      goTo((current() + 1) % pages.length);
+      // Page suivante, en sautant celles marquées data-skip (ex. Trafic sans alerte)
+      let next = current();
+      for (let n = 0; n < pages.length; n++) {
+        next = (next + 1) % pages.length;
+        if (pages[next].dataset.skip !== "1") break;
+      }
+      goTo(next);
       setTimeout(() => { auto = false; }, 1500);
       scheduleRotate();
     }, ROTATE_MS);
