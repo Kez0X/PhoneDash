@@ -201,8 +201,25 @@ async function wifi() {
 
 const settle = async <T>(p: Promise<T>) => { try { return { ok: await p }; } catch (e) { return { error: (e as Error).message }; } };
 
+// Présence (pour MacroDroid) : GET …/dash?presence=<clé du foyer>[&who=<nom Freebox>]
+// Répond « 1 » si l'appareil est connecté au Wi-Fi de la maison, sinon « 0 ».
+const PRESENCE_DEFAULT = "Téléphone portable Luka";
+async function presence(url: URL) {
+  if (!(await keyOk(url.searchParams.get("presence") ?? ""))) return new Response("cle", { status: 401 });
+  const who = (url.searchParams.get("who") || PRESENCE_DEFAULT).toLowerCase();
+  try {
+    const b = await box();
+    const home = [...b.main, ...b.guest].some((d: any) => d.name.toLowerCase() === who);
+    return new Response(home ? "1" : "0", { headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
+  } catch {
+    return new Response("err", { status: 502 });
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const url = new URL(req.url);
+  if (req.method === "GET" && url.searchParams.has("presence")) return presence(url);
   let body: any = {};
   try { body = await req.json(); } catch { /* vide */ }
   if (!(await keyOk(body.key))) return json({ error: "Clé du foyer invalide" }, 401);
