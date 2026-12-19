@@ -107,7 +107,7 @@
     if (!open) return;
     if (!q) return followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
     // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
-    if (/\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|c'est bon|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
+    if (/\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     think(q);
   }
 
