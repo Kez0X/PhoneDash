@@ -238,6 +238,23 @@ async function agendaFor() {
   return { prim, others, tasks: tk, lists: lists.map((l: any) => ({ id: l.id, title: l.title })) };
 }
 const fmt = (v: string) => v?.length > 10 ? new Date(v).toLocaleString("fr-FR", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : new Date(v + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+// ---------- Recherche web gratuite (DuckDuckGo Lite) ----------
+const SEARCH_DECL = { name: "recherche_web", description: "Chercher sur Internet une information récente ou que tu ne connais pas (horaires, prix, résultats, faits, actualité précise…).", parameters: { type: "OBJECT", properties: { requete: { type: "STRING", description: "Requête courte, en français" } }, required: ["requete"] } };
+async function webSearch(q: string) {
+  const strip = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/\s+/g, " ").trim();
+  try {
+    const h = await fetch("https://lite.duckduckgo.com/lite/?kl=fr-fr&q=" + encodeURIComponent(q), { headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64)", "Accept-Language": "fr-FR" }, signal: AbortSignal.timeout(8000) }).then((r) => r.text());
+    const titles = [...h.matchAll(/class='result-link'>([\s\S]*?)<\/a>/g)].map((m) => strip(m[1]));
+    const snips = [...h.matchAll(/class='result-snippet'>([\s\S]*?)<\/td>/g)].map((m) => strip(m[1]));
+    const res = titles.slice(0, 6).map((t, i) => `- ${t} : ${snips[i] ?? ""}`).join("\n");
+    if (res) return res;
+  } catch (e) { console.log("recherche ddg", (e as Error).message); }
+  try { // secours : Wikipédia
+    const d = await fetch("https://fr.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" + encodeURIComponent(q), { signal: AbortSignal.timeout(6000) }).then((r) => r.json());
+    return (d.query?.search ?? []).map((x: any) => `- ${x.title} (Wikipédia) : ${strip(x.snippet)}`).join("\n") || "Aucun résultat.";
+  } catch { return "Recherche indisponible."; }
+}
+
 const TOOLS = [{ functionDeclarations: [
   { name: "add_event", description: "Ajouter un événement dans l'agenda principal de Luka.", parameters: { type: "OBJECT", properties: {
     title: { type: "STRING" }, start: { type: "STRING", description: "Heure locale de Paris, AAAA-MM-JJTHH:MM, ou AAAA-MM-JJ si toute la journée" },
@@ -330,14 +347,17 @@ async function ask(body: any) {
   const system = `Tu es Doom, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
 Le contexte indique qui te parle (Luka ou Alexandrine) : adresse-toi à cette personne, utilise son prénom de temps en temps (pas à chaque phrase). Si on ne sait pas qui parle, ne devine pas.
 Tu tutoies. Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans liste, sans markdown, sans émoji.
+Tu as accès à Internet via l'outil recherche_web : utilise-le dès qu'il te manque une info (ne dis jamais que tu n'as pas accès à Internet). Résume les résultats à l'oral, sans lire les adresses web.
 Pour l'actualité, appuie-toi sur les titres récents fournis, de façon neutre et équilibrée, en citant la source à l'oral si utile.
 Informations du tableau de bord : ${ctx}${await news(question)}
 Nous sommes le ${fmt(parisNow() + ":00+01:00")} (heure de Paris, ${parisNow()}).
 ${agendaText}
 Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.`;
   const errs: string[] = [];
+  const contents: any[] = [...history, { role: "user", parts: [{ text: question }] }];
+  let searches = 0;
   for (const { model, think } of tries) {
-    {
+    for (let step = 0; step < 3; step++) {
       const t0 = Date.now();
       let r: Response;
       try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -345,16 +365,23 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
         headers: { "Content-Type": "application/json", "x-goog-api-key": keyG },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
-          contents: [...history, { role: "user", parts: [{ text: question }] }],
-          ...(ag ? { tools: TOOLS } : {}),
+          contents,
+          tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL] }],
                     generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
-      }); } catch (e) { errs.push(`${model} : ${(e as Error).name}`); console.log("gemini", model, "échec", (e as Error).message); continue; }
+      }); } catch (e) { errs.push(`${model} : ${(e as Error).name}`); console.log("gemini", model, "échec", (e as Error).message); break; }
       const d = await r.json().catch(() => ({}));
       console.log("gemini", model, think, r.status, Date.now() - t0, "ms", JSON.stringify(d).slice(0, 300));
-      if (!r.ok) { errs.push(`${model}${think ? "" : "-vite"} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); continue; }
+      if (!r.ok) { errs.push(`${model}${think ? "" : "-vite"} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); break; }
       const parts = d.candidates?.[0]?.content?.parts ?? [];
       const call = parts.find((p: any) => p.functionCall)?.functionCall;
+      if (call?.name === "recherche_web" && searches < 2) {
+        searches++;
+        const res = await webSearch(String(call.args?.requete ?? question));
+        console.log("recherche", call.args?.requete, res.slice(0, 200));
+        contents.push({ role: "model", parts }, { role: "user", parts: [{ functionResponse: { name: "recherche_web", response: { resultats: res } } }] });
+        continue;
+      }
       if (call && ag) {
         const plan = planOp(call, ag);
         if (plan) return { text: plan.summary + " C'est bon ?", confirm: plan.op, model };
