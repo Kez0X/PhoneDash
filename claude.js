@@ -160,10 +160,22 @@
     setState("think"); text.textContent = q;
     if (pending) {
       const op = pending; pending = null;
-      if (/^(oui|ouais|ok|okay|vas-y|d'accord|c'est bon|exact|confirme|parfait|yes)/i.test(q.trim())) {
-        try { const d = await post({ action: "do", op }); window.__doomLog = { op, d }; if (d.error) throw new Error(d.error); say(d.ok.text, false); }
-        catch (e) { window.__doomLog = { op, err: String(e) }; say("Je n'ai pas réussi à le faire, désolé.", false); }
-      } else { window.__doomLog = { op, refus: q }; say("D'accord, je ne change rien.", false); }
+      const t = q.toLowerCase();
+      const W = (w) => new RegExp("(^|[^a-zà-ÿ])(" + w + ")(?=$|[^a-zà-ÿ])"); // mots entiers, accents compris
+      const no = W("non|nan|pas|annule|attends|attend|change|modifie|plutôt|stop|arrête|laisse tomber").test(t);
+      const yes = W("oui|ouais|ok|okay|vas-y|vas y|d'accord|c'est bon|exact|exactement|confirme|parfait|yes|merci|remercie|super|génial|ça marche|nickel|top|carrément|bien sûr|volontiers|go|parfaitement|impec|c'est ça|ça me va|très bien").test(t);
+      if (yes && !no) {
+        try { const d = await post({ action: "do", op }); window.__doomLog = { op, d }; if (d.error) throw new Error(d.error); await say(d.ok.text, false, true); }
+        catch (e) { window.__doomLog = { op, err: String(e) }; await say("Je n'ai pas réussi à le faire, désolé.", false, true); }
+        const page = pageFor(q); // « …et remets la page agenda »
+        if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 80); } else if (open) closeTimer = setTimeout(hide, 3000);
+      } else if (no) {
+        window.__doomLog = { op, refus: q };
+        // « non, plutôt à 17 h » : c'est une correction → on repart sur une nouvelle proposition
+        if (/\d|heure|demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|soir|midi|plutôt/.test(t)) return think(q);
+        say("D'accord, je ne change rien.", false);
+      }
+      else { pending = op; say("Je n'ai pas bien compris. Je le fais, oui ou non ?", true); } // réponse ambiguë : on redemande
       return;
     }
     // changer de page : traité tout de suite sur le téléphone, sans Gemini
@@ -237,7 +249,7 @@
       speechSynthesis.speak(u);
     });
   }
-  async function say(msg, thenListen) {
+  async function say(msg, thenListen, noAutoClose) {
     if (!open) return;
     msg = msg.replace(/\bLuka\b/g, "Lucas"); // prononciation : « Lu-ka » (u français), jamais « Louka »
     const id = ++speakId;
@@ -254,7 +266,7 @@
     if (!open || id !== speakId) return;
     await new Promise((r) => setTimeout(r, 700)); // laisser la dernière syllabe sortir du haut-parleur
     if (!open || id !== speakId) return;
-    thenListen ? listen(true) : (closeTimer = setTimeout(hide, 4000));
+    if (thenListen) listen(true); else if (!noAutoClose) closeTimer = setTimeout(hide, 4000);
   }
 
   function call() { if (open) return; show(); setTimeout(() => listen(false), 450); }
