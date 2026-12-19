@@ -23,8 +23,7 @@ html, body {
 
 /* Pages qu'on fait glisser horizontalement */
 .pager {
-  height: 100vh;
-  height: 100dvh;
+  height: 100%; /* 100dvh se trompait sur le téléphone (449 px au lieu de 392) */
   display: flex;
   overflow-x: auto;
   overflow-y: hidden;
