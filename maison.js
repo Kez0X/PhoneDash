@@ -90,7 +90,7 @@
         const s = new Date(e.start), f = new Date(e.end);
         return `<div class="ev ${f < now ? "past" : ""}" ${c}><span class="t">${hm(s)} – ${hm(f)}</span><span class="n">${name}</span></div>`;
       }).join("") || `<div class="none">—</div>`;
-      return `<section class="agenda-day ${i === 0 ? "today" : ""}"><h3>${i === 0 ? "aujourd'hui" : wd.format(d)}<b>${d.getDate()}</b></h3>${items}</section>`;
+      return `<section class="agenda-day ${i === 0 ? "is-today" : ""}"><h3>${i === 0 ? "aujourd'hui" : wd.format(d)}<b>${d.getDate()}</b></h3>${items}</section>`;
     }).join("");
   }
 
