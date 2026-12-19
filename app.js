@@ -183,7 +183,7 @@
   const TOUCH_MS = 10 * 60 * 1000;
   let lock = null, lastTouch = Date.now(), ownerHome = null;
   // Jour et nuit : écran gardé si un des téléphones de la maison est là (la nuit, c'est l'affichage de nuit).
-  const wanted = () => ownerHome === true || Date.now() - lastTouch < TOUCH_MS;
+  const wanted = () => ownerHome === true || Date.now() - lastTouch < TOUCH_MS || !!window.timersActive?.(); // minuteur en cours : écran gardé
   async function syncWake() {
     if (document.visibilityState !== "visible") return;
     if (wanted() && !lock && "wakeLock" in navigator) {

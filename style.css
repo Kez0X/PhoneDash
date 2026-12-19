@@ -415,3 +415,12 @@ body.claude-on #claude { display: flex; animation: c-in .35s ease-out; }
 .c-dots i:nth-child(2) { animation-delay: .15s; } .c-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes c-dot { 50% { transform: translateY(-8px); opacity: .5; } }
 .c-text { max-width: 80%; min-height: 1.4em; text-align: center; color: #c9d3e6; font-size: 18px; line-height: 1.35; }
+
+/* ---------- Minuteurs (au-dessus du tableau et de l'écran de nuit, sous Alfred) ---------- */
+#timers { position: fixed; top: 10px; right: 12px; z-index: 1500; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+#timers .tm { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px; background: rgba(20,26,40,.92); border: 1px solid #2e3a55; color: #e8eefc; font-size: 22px; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
+#timers .tm b { font-variant-numeric: tabular-nums; font-size: 30px; font-weight: 600; }
+#timers .tm-l { color: #9fb0d0; font-size: 18px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.night #timers .tm { background: #0b0d12; border-color: #1c2230; color: #5d6780; }
+body.timer-ring #timers .tm.done { background: #ff5a5a; border-color: #ff8a8a; color: #fff; animation: tm-blink .7s steps(2) infinite; }
+@keyframes tm-blink { 50% { opacity: .35; } }

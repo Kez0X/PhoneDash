@@ -178,6 +178,9 @@
       else { pending = op; say("Je n'ai pas bien compris. Tu confirmes, oui ou non ?", true); } // réponse ambiguë : on redemande
       return;
     }
+    // minuteurs : traités sur le téléphone, sans Gemini
+    const local = window.alfredLocal?.(q);
+    if (local) { history.push({ role: "user", text: q }, { role: "model", text: local }); return say(local, false); }
     // changer de page : traité tout de suite sur le téléphone, sans Gemini
     const page = pageFor(q);
     if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 80); return; } // après fermeture : le tableau doit être visible pour défiler
@@ -269,8 +272,13 @@
     if (thenListen) listen(true); else if (!noAutoClose) closeTimer = setTimeout(hide, 4000);
   }
 
-  function call() { if (open) return; show(); setTimeout(() => listen(false), 450); }
+  function call() { if (window.stopAlarm?.()) return; if (open) return; show(); setTimeout(() => listen(false), 450); }
   window.callDoom = window.callAlfred = call;
+  // Annonce spontanée (fin de minuteur, rappel de rendez-vous) : si Alfred est déjà en conversation, on réessaie dans 20 s
+  window.alfredAnnounce = function announce(msg) {
+    if (open) return setTimeout(() => announce(msg), 20000);
+    show(); chime(); say(msg, false);
+  };
   // test : simuler une phrase entendue (ex. depuis le débogage USB)
   window.doomHear = (q) => { if (!open) show(); clearTimeout(closeTimer); think(q); };
   window.doomState = () => ({ open, pending, rounds, speaker, log: window.__doomLog });

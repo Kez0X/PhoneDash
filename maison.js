@@ -128,6 +128,7 @@
     const el = $("agenda-week");
     if (r.error) { el.innerHTML = `<div class="small muted">${esc(r.error)}</div>`; return; }
     lastEvents = r.ok;
+    window.DASH_EVENTS = r.ok; // pour les rappels d'Alfred
     renderNext();
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const now = new Date();
