@@ -276,3 +276,25 @@ html, body {
 .shop-list .qty { color: var(--muted); font-size: 12px; }
 .shop-list li.done { opacity: .4; }
 .shop-list li.done .box { background: #5fd38d; border-color: #5fd38d; color: #0b0d12; }
+
+/* Page Maison */
+.grid.maison {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas:
+    "sport birthdays box"
+    "sport tasks     box";
+}
+.sport { grid-area: sport; }
+.birthdays { grid-area: birthdays; }
+.tasks { grid-area: tasks; }
+.box { grid-area: box; }
+#sport-body { display: flex; flex-direction: column; gap: 8px; flex: 1; color: var(--text); }
+.sport-count strong { font-size: 40px; line-height: 1; }
+.sport-list { display: flex; flex-direction: column; gap: 3px; }
+.sport-next { color: var(--muted); }
+.bars { margin-top: auto; height: 60px; display: flex; align-items: flex-end; gap: 6px; }
+.bar { flex: 1; background: var(--line); border-radius: 4px 4px 0 0; }
+.bar.now { background: var(--accent); }
