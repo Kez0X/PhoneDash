@@ -61,7 +61,7 @@
   function record(waitMs, short) { // short : on attend une réponse brève (« oui », « non »)
     return new Promise((resolve) => {
       if (!wake) return resolve(null);
-      rec = { minStart: short ? 1 : 3, minVoice: short ? 2 : 5, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
+      rec = { endSilence: short ? 1200 : 2200, minStart: short ? 1 : 3, minVoice: short ? 2 : 5, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
     });
   }
   // appelé pour chaque bloc audio (~85 ms) depuis le traitement du micro
@@ -71,12 +71,13 @@
     const rms = Math.sqrt(sum / data.length), dt = data.length / rate * 1000;
     if (R.calib.length < 3) { R.calib.push(rms); R.chunks.push(new Float32Array(data)); return; } // ~250 ms de bruit de fond
     R.floor ??= Math.max(Math.min(...R.calib), 0.003);
-    const loud = rms > Math.max(R.floor * 3.5, 0.06);
+    // démarrage : seuil haut (éviter le bruit) ; une fois lancé : seuil plus bas pour ne pas couper sur une hésitation
+    const loud = R.started ? rms > Math.max(R.floor * 2, 0.03) : rms > Math.max(R.floor * 3.5, 0.06);
     R.chunks.push(new Float32Array(data)); R.total += dt;
     if (loud) R.loudN = (R.loudN || 0) + 1;
     if (loud && R.loudN >= R.minStart) { R.started = true; R.silent = 0; face.classList.add("hear"); setTimeout(() => face.classList.remove("hear"), 120); }
     else if (R.started) R.silent += dt; else R.waited += dt;
-    const done = (R.started && R.silent > 1100) || R.total > 12000;
+    const done = (R.started && R.silent > R.endSilence) || R.total > 20000;
     if (!R.started && R.waited > R.waitMs) { rec = null; return R.resolve(null); }
     if (done) { rec = null; R.resolve(R.loudN >= R.minVoice ? toWav(R.chunks, rate) : null); } // trop peu de voix : du bruit, on n'envoie rien
   }
