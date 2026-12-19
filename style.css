@@ -424,3 +424,12 @@ body.claude-on #claude { display: flex; animation: c-in .35s ease-out; }
 body.night #timers .tm { background: #0b0d12; border-color: #1c2230; color: #5d6780; }
 body.timer-ring #timers .tm.done { background: #ff5a5a; border-color: #ff8a8a; color: #fff; animation: tm-blink .7s steps(2) infinite; }
 @keyframes tm-blink { 50% { opacity: .35; } }
+
+/* ---------- Radio : bulle en haut à gauche (toucher = arrêter) ---------- */
+#radio { position: fixed; top: 10px; left: 12px; z-index: 1500; display: none; flex-direction: column; gap: 2px; max-width: 46vw; padding: 8px 16px; border-radius: 18px;
+  background: rgba(20,26,40,.92); border: 1px solid #2e3a55; color: #e8eefc; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
+body.has-radio #radio { display: flex; }
+#radio .r-n { font-size: 18px; font-weight: 600; }
+#radio .r-m { font-size: 14px; color: #9fb0d0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.night #radio { background: #0b0d12; border-color: #1c2230; color: #5d6780; }
+body.night #radio .r-m { color: #3a4256; }

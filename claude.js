@@ -181,6 +181,9 @@
     // minuteurs : traités sur le téléphone, sans Gemini
     const local = window.alfredLocal?.(q);
     if (local) { history.push({ role: "user", text: q }, { role: "model", text: local }); return say(local, false); }
+    // radio : traitée sur le téléphone, sans Gemini
+    const radio = await window.radioLocal?.(q);
+    if (radio) { await say(radio, false, true); if (open) closeTimer = setTimeout(hide, 600); return; }
     // changer de page : traité tout de suite sur le téléphone, sans Gemini
     const page = pageFor(q);
     if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 80); return; } // après fermeture : le tableau doit être visible pour défiler
