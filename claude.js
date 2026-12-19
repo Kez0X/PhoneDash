@@ -246,6 +246,9 @@
 
   function call() { if (open) return; show(); setTimeout(() => listen(false), 450); }
   window.callDoom = call;
+  // test : simuler une phrase entendue (ex. depuis le débogage USB)
+  window.doomHear = (q) => { if (!open) show(); clearTimeout(closeTimer); think(q); };
+  window.doomState = () => ({ open, pending, rounds, speaker, log: window.__doomLog });
 
   // Secours : appui long sur l'horloge
   let lp = null;
