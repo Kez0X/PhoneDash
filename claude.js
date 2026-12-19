@@ -7,7 +7,7 @@
   const RELAY = "https://gcbmaihnulhvhtfyfvfr.supabase.co/functions/v1/dash";
   const MODEL_URL = "models/vosk-fr.tar.gz";
   // Mot de réveil « Doom » : pas un mot français, le modèle l'entend « doum », « dom », « doume »…
-  const WAKE_RE = /\b(doo?m|dou+m+e?|dhoum|dome?)\b/;
+  const WAKE_RE = /\balfred\b/; // mot de réveil : « Alfred » (reconnu à 100 % au test du 19/12)
   const VOSK_JS = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js";
   const $ = (id) => document.getElementById(id);
 
@@ -245,7 +245,7 @@
   }
 
   function call() { if (open) return; show(); setTimeout(() => listen(false), 450); }
-  window.callDoom = call;
+  window.callDoom = window.callAlfred = call;
   // test : simuler une phrase entendue (ex. depuis le débogage USB)
   window.doomHear = (q) => { if (!open) show(); clearTimeout(closeTimer); think(q); };
   window.doomState = () => ({ open, pending, rounds, speaker, log: window.__doomLog });

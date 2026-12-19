@@ -199,7 +199,7 @@ async function wifi() {
   return { ssid, password, description: guest.params?.description ?? "", remaining: guest.remaining ?? null, svg };
 }
 
-// ---------- Assistant vocal « Doom » (cerveau : Gemini, gratuit) ----------
+// ---------- Assistant vocal « Alfred » (cerveau : Gemini, gratuit) ----------
 // Secret GEMINI_API_KEY (Google AI Studio, compte Google dédié de la maison). Modèle réglable : GEMINI_MODEL.
 // Actualité gratuite : titres franceinfo (RSS), ajoutés seulement quand la question en parle
 async function news(q: string) {
@@ -218,7 +218,7 @@ async function news(q: string) {
   return items.length ? `\nTitres franceinfo du moment :\n${items.join("\n")}` : "";
 }
 
-// ---------- Agenda et tâches pour Doom : lire, ajouter, cocher, déplacer (JAMAIS supprimer) ----------
+// ---------- Agenda et tâches pour Alfred : lire, ajouter, cocher, déplacer (JAMAIS supprimer) ----------
 const TZ = "Europe/Paris";
 const parisNow = () => new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 16);
 async function agendaFor() {
@@ -349,7 +349,7 @@ async function ask(body: any) {
     "Autres agendas (lecture seule) :", ...ag.others.slice(0, 25).map((e: any) => `${e.title}, ${fmt(e.start)} (${e.calendar})`),
     "Tâches à faire (références T…) :", ...ag.tasks.map((t: any) => `${t.ref} : ${t.title}${t.due ? " (pour " + t.due + ")" : ""}`),
   ].join("\n") : "Agenda indisponible.";
-  let system = `Tu es Doom, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
+  let system = `Tu t'appelles Alfred, l'assistant vocal (esprit majordome, chaleureux) du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
 Le contexte indique qui te parle (Luka ou Alexandrine) : adresse-toi à cette personne, utilise son prénom de temps en temps (pas à chaque phrase). Si on ne sait pas qui parle, ne devine pas.
 Tu tutoies. Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans liste, sans markdown, sans émoji.
 Tu as accès à Internet via l'outil recherche_web : utilise-le dès qu'il te manque une info (ne dis jamais que tu n'as pas accès à Internet). Résume les résultats à l'oral, sans lire les adresses web.
@@ -401,7 +401,7 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
   throw new Error(errs.join(" | "));
 }
 
-// ---------- Oreille de Doom : transcription de l'audio enregistré par le téléphone (WAV base64) ----------
+// ---------- Oreille d'Alfred : transcription de l'audio enregistré par le téléphone (WAV base64) ----------
 async function stt(body: any) {
   const audio = String(body.audio ?? "");
   if (!audio || audio.length > 2_000_000) throw new Error("audio absent ou trop long");
@@ -424,7 +424,7 @@ async function stt(body: any) {
   throw new Error("transcription impossible");
 }
 
-// ---------- Voix de Doom : Gemini TTS, voix « Charon » (homme, posé). PCM 16 bits 24 kHz en base64. ----------
+// ---------- Voix d'Alfred : Gemini TTS, voix « Charon » (homme, posé). PCM 16 bits 24 kHz en base64. ----------
 async function tts(body: any) {
   const voice = env("DOOM_VOICE") || "Charon";
   const text = String(body.text ?? "").slice(0, 800);
