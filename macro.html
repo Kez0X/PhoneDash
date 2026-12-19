@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Réglage MacroDroid</title>
+<style>body{font:18px system-ui;background:#11141a;color:#e8eaf0;padding:16px}code{display:block;word-break:break-all;background:#1d222c;padding:12px;border-radius:8px;margin:8px 0;font-size:14px}button{font-size:20px;padding:12px 20px;border-radius:10px;border:0;background:#3b82f6;color:#fff}h2{font-size:18px;margin-top:28px;color:#9aa3b5}</style></head>
+<body><h1>Requête HTTP « Retour maison »</h1>
+<p id="err" hidden>Clé du foyer introuvable sur ce téléphone.</p>
+<h2>1. URL (méthode GET)</h2><code id="url"></code><button data-c="url">Copier l'URL</button>
+<h2>2. En-tête — nom</h2><code>Authorization</code>
+<h2>3. En-tête — valeur</h2><code id="auth"></code><button data-c="auth">Copier la valeur</button>
+<script src="../PrepMyMeal/core.js"></script>
+<script>
+  const k = Repas.getKey();
+  if (!k) document.getElementById("err").hidden = false;
+  document.getElementById("url").textContent = "https://gcbmaihnulhvhtfyfvfr.supabase.co/functions/v1/dash?presence=" + encodeURIComponent(k || "");
+  document.getElementById("auth").textContent = "Bearer " + Repas.anonKey;
+  document.querySelectorAll("button").forEach((b) => b.onclick = async () => {
+    await navigator.clipboard.writeText(document.getElementById(b.dataset.c).textContent);
+    b.textContent = "Copié ✓";
+  });
+</script></body></html>
