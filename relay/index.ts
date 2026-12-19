@@ -391,7 +391,7 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
       if (call?.name === "aller_page") return { text: "Voilà.", page: String(call.args?.page ?? ""), model };
       if (call && ag) {
         const plan = planOp(call, ag);
-        if (plan) return { text: plan.summary + " C'est bon ?", confirm: plan.op, model };
+        if (plan) return { text: plan.summary + " Tu confirmes ?", confirm: plan.op, model };
         return { text: call.name === "move_event" ? "Je ne peux déplacer que les rendez-vous de ton agenda principal, et je n'ai pas trouvé celui-là dedans. Tu peux préciser ?" : call.name === "complete_task" ? "Je ne trouve pas cette tâche dans ta liste, tu peux préciser ?" : "Je n'ai pas bien compris ce que tu veux modifier, tu peux préciser ?", model };
       }
       const text = parts.map((p: any) => p.text ?? "").join("").trim();

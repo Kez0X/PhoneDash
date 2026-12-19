@@ -175,7 +175,7 @@
         if (/\d|heure|demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|soir|midi|plutôt/.test(t)) return think(q);
         say("D'accord, je ne change rien.", false);
       }
-      else { pending = op; say("Je n'ai pas bien compris. Je le fais, oui ou non ?", true); } // réponse ambiguë : on redemande
+      else { pending = op; say("Je n'ai pas bien compris. Tu confirmes, oui ou non ?", true); } // réponse ambiguë : on redemande
       return;
     }
     // changer de page : traité tout de suite sur le téléphone, sans Gemini
