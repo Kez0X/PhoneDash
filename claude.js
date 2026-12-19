@@ -92,7 +92,15 @@
     let bin = ""; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
     return btoa(bin);
   }
-  let rounds = 0;
+  let rounds = 0, speaker = "";
+  // Qui parle ? Voix d'homme → Luka, voix de femme → Alexandrine ; sinon, la seule personne à la maison
+  function whoSpeaks(voice) {
+    if (voice === "homme") return "Luka";
+    if (voice === "femme") return "Alexandrine";
+    const home = window.DASH_HOME || [];
+    if (home.length === 1) return /alexandrine/i.test(home[0]) ? "Alexandrine" : "Luka";
+    return "";
+  }
   async function listen(followUp) {
     if (followUp && ++rounds > 3) return hide();
     if (!followUp) rounds = 0;
@@ -102,7 +110,11 @@
     if (!wav) { followUp ? hide() : (closeTimer = setTimeout(hide, 800)); return; }
     setState("think");
     let q = "";
-    try { const d = await post({ action: "stt", audio: wav }); q = (d.ok?.text ?? "").trim(); } catch {}
+    try {
+      const d = await post({ action: "stt", audio: wav });
+      q = (d.ok?.text ?? "").trim();
+      speaker = whoSpeaks(d.ok?.voice);
+    } catch {}
     window.__lastQuestion = q;
     if (!open) return;
     if (!q) return followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
@@ -115,7 +127,9 @@
   function context() {
     const t = (sel) => document.querySelector(sel)?.textContent.trim().replace(/\s+/g, " ") ?? "";
     const o = window.DASH_OUTFIT;
+    window.__speaker = speaker;
     return [
+      speaker ? `C'est ${speaker} qui te parle.` : "On ne sait pas qui parle.",
       `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
       `Météo : ${t("#w-temp")} ${t("#w-label")}, ${t("#w-extra")}. Prochains jours : ${t("#w-days")}.`,
       o ? `Tenue conseillée ${o.when.toLowerCase()} : ${o.main}${o.extras.length ? ", " + o.extras.join(", ") : ""} (ressenti ${o.lo} à ${o.hi} °C).` : "",

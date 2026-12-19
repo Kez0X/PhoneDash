@@ -76,7 +76,9 @@
     if (r.error || !r.ok.main) return;
     const who = (window.DASH_CONFIG?.presenceDevices || []).map((n) => n.toLowerCase());
     if (who.length) {
-      const home = [...r.ok.main, ...r.ok.guest].some((d) => who.includes(d.name.toLowerCase()));
+      const names = [...r.ok.main, ...r.ok.guest].map((d) => d.name.toLowerCase());
+      const home = names.some((n) => who.includes(n));
+      window.DASH_HOME = (window.DASH_CONFIG?.presenceDevices || []).filter((n) => names.includes(n.toLowerCase()));
       window.dispatchEvent(new CustomEvent("dash:presence", { detail: home }));
     }
     $("net-main").innerHTML = devList(r.ok.main, "Aucun appareil");

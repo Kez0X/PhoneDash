@@ -328,6 +328,7 @@ async function ask(body: any) {
     "Tâches à faire (références T…) :", ...ag.tasks.map((t: any) => `${t.ref} : ${t.title}${t.due ? " (pour " + t.due + ")" : ""}`),
   ].join("\n") : "Agenda indisponible.";
   const system = `Tu es Doom, l'assistant vocal du tableau de bord de la maison de Luka et Alexandrine, à Oullins (près de Lyon).
+Le contexte indique qui te parle (Luka ou Alexandrine) : adresse-toi à cette personne, utilise son prénom de temps en temps (pas à chaque phrase). Si on ne sait pas qui parle, ne devine pas.
 Tu tutoies. Tu réponds en français, à l'oral : 1 à 3 phrases courtes, naturelles, sans liste, sans markdown, sans émoji.
 Pour l'actualité, appuie-toi sur les titres récents fournis, de façon neutre et équilibrée, en citant la source à l'oral si utile.
 Informations du tableau de bord : ${ctx}${await news(question)}
@@ -376,13 +377,15 @@ async function stt(body: any) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },
       body: JSON.stringify({ contents: [{ parts: [
         { inlineData: { mimeType: "audio/wav", data: audio } },
-        { text: "Transcris mot pour mot ce que dit la personne, en français. Réponds uniquement par la transcription, sans guillemets. S'il n'y a pas de parole compréhensible, réponds exactement : (rien)" },
-      ] }], generationConfig: { temperature: 0 } }),
+        { text: "Transcris mot pour mot ce que dit la personne, en français, et indique si c'est une voix d'homme ou de femme. Réponds en JSON : {\"texte\": \"...\", \"voix\": \"homme\" | \"femme\" | \"inconnu\"}. S'il n'y a pas de parole compréhensible, texte vide." },
+      ] }], generationConfig: { temperature: 0, responseMimeType: "application/json" } }),
     }).catch(() => null);
     if (!r?.ok) continue;
     const d = await r.json();
     const t = (d.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
-    return { text: /^\(?rien\)?$/i.test(t) ? "" : t };
+    let j: any = {}; try { j = JSON.parse(t); } catch { j = { texte: t }; }
+    const texte = String(j.texte ?? "").trim();
+    return { text: /^\(?rien\)?$/i.test(texte) ? "" : texte, voice: ["homme", "femme"].includes(j.voix) ? j.voix : "inconnu" };
   }
   throw new Error("transcription impossible");
 }
