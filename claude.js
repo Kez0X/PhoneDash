@@ -216,7 +216,17 @@
       src.start();
     });
   }
-  function androidSay(msg) {
+  // Voix du téléphone : phrase par phrase (Chrome Android coupe les longues phrases et annonce parfois la fin trop tôt)
+  async function androidSay(msg) {
+    speechSynthesis.cancel();
+    const parts = msg.match(/[^.!?…]+[.!?…]*\s*/g) || [msg];
+    for (const p of parts) {
+      if (!open) return;
+      await androidSayOne(p.trim());
+      for (let i = 0; i < 60 && speechSynthesis.speaking; i++) await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  function androidSayOne(msg) {
     return new Promise((ok) => {
       const u = new SpeechSynthesisUtterance(msg);
       u.lang = "fr-FR"; u.rate = 1.05;
@@ -224,7 +234,7 @@
       if (v) u.voice = v;
       u.onboundary = () => { face.classList.add("talk"); setTimeout(() => face.classList.remove("talk"), 120); };
       u.onend = ok; u.onerror = ok;
-      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      speechSynthesis.speak(u);
     });
   }
   async function say(msg, thenListen) {
@@ -242,7 +252,9 @@
       if (id === speakId) await androidSay(msg); // quota Gemini épuisé ou réseau : voix du téléphone
     }
     if (!open || id !== speakId) return;
-    thenListen ? listen(true) : (closeTimer = setTimeout(hide, 3000));
+    await new Promise((r) => setTimeout(r, 700)); // laisser la dernière syllabe sortir du haut-parleur
+    if (!open || id !== speakId) return;
+    thenListen ? listen(true) : (closeTimer = setTimeout(hide, 4000));
   }
 
   function call() { if (open) return; show(); setTimeout(() => listen(false), 450); }
