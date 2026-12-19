@@ -383,10 +383,10 @@ body.night .night-screen { display: flex; }
 .night-next { color: #2c303a; font-size: 3.2vh; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 2s; }
 
 /* Tenue du jour (carte Accueil) */
-.outfit { display: flex; flex-direction: column; justify-content: center; gap: 8px; flex: 1; }
-.outfit .o-top { display: flex; align-items: center; gap: 14px; }
-.outfit .o-icon { font-size: 52px; line-height: 1; }
-.outfit .o-main { font-size: 24px; font-weight: 600; line-height: 1.2; }
-.outfit .o-temps { font-size: 15px; }
-.outfit .o-extra { font-size: 17px; color: #9fc3ff; }
+.outfit { display: flex; flex-direction: column; justify-content: center; gap: 4px; flex: 1; min-height: 0; overflow: hidden; }
+.outfit .o-top { display: flex; align-items: center; gap: 10px; }
+.outfit .o-icon { font-size: 30px; line-height: 1; }
+.outfit .o-main { font-size: 16px; font-weight: 600; line-height: 1.2; }
+.outfit .o-temps { font-size: 12px; }
+.outfit .o-extra { font-size: 13px; color: #9fc3ff; }
 .tonight { flex: 0 0 auto; margin-bottom: 14px; }
