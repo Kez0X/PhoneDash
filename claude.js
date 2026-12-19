@@ -58,10 +58,10 @@
 
   // ---------- Écoute de la question : même micro amplifié que le mot de réveil, puis transcription Gemini ----------
   let rec = null; // enregistrement en cours : { chunks, resolve }
-  function record(waitMs) {
+  function record(waitMs, short) { // short : on attend une réponse brève (« oui », « non »)
     return new Promise((resolve) => {
       if (!wake) return resolve(null);
-      rec = { chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
+      rec = { minStart: short ? 1 : 3, minVoice: short ? 2 : 5, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
     });
   }
   // appelé pour chaque bloc audio (~85 ms) depuis le traitement du micro
@@ -74,11 +74,11 @@
     const loud = rms > Math.max(R.floor * 3.5, 0.06);
     R.chunks.push(new Float32Array(data)); R.total += dt;
     if (loud) R.loudN = (R.loudN || 0) + 1;
-    if (loud && R.loudN >= 3) { R.started = true; R.silent = 0; face.classList.add("hear"); setTimeout(() => face.classList.remove("hear"), 120); }
+    if (loud && R.loudN >= R.minStart) { R.started = true; R.silent = 0; face.classList.add("hear"); setTimeout(() => face.classList.remove("hear"), 120); }
     else if (R.started) R.silent += dt; else R.waited += dt;
     const done = (R.started && R.silent > 1100) || R.total > 12000;
     if (!R.started && R.waited > R.waitMs) { rec = null; return R.resolve(null); }
-    if (done) { rec = null; R.resolve(R.loudN >= 5 ? toWav(R.chunks, rate) : null); } // moins de ~0,4 s de voix : du bruit, on n'envoie rien
+    if (done) { rec = null; R.resolve(R.loudN >= R.minVoice ? toWav(R.chunks, rate) : null); } // trop peu de voix : du bruit, on n'envoie rien
   }
   function toWav(chunks, rate) { // 16 kHz mono, 16 bits
     const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
@@ -118,7 +118,7 @@
     if (followUp && ++rounds > 3) return hide();
     if (!followUp) rounds = 0;
     setState("listen");
-    const wav = await record(followUp ? 4000 : 6000);
+    const wav = await record(followUp ? 5000 : 6000, !!pending);
     if (!open) return;
     if (!wav) { followUp ? hide() : (closeTimer = setTimeout(hide, 800)); return; }
     setState("think");
