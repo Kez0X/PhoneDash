@@ -165,7 +165,7 @@
       const no = W("non|nan|pas|annule|attends|attend|change|modifie|plutôt|stop|arrête|laisse tomber").test(t);
       const yes = W("oui|ouais|ok|okay|vas-y|vas y|d'accord|c'est bon|exact|exactement|confirme|parfait|yes|merci|remercie|super|génial|ça marche|nickel|top|carrément|bien sûr|volontiers|go|parfaitement|impec|c'est ça|ça me va|très bien").test(t);
       if (yes && !no) {
-        try { const d = await post({ action: "do", op }); window.__doomLog = { op, d }; if (d.error) throw new Error(d.error); await say(d.ok.text, false, true); }
+        try { const d = await post({ action: "do", op }); window.__doomLog = { op, d }; if (d.error) throw new Error(d.error); setTimeout(() => window.dispatchEvent(new Event("dash:refresh")), 1500); await say(d.ok.text, false, true); }
         catch (e) { window.__doomLog = { op, err: String(e) }; await say("Je n'ai pas réussi à le faire, désolé.", false, true); }
         const page = pageFor(q); // « …et remets la page agenda »
         if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 80); } else if (open) closeTimer = setTimeout(hide, 3000);

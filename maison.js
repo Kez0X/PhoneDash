@@ -175,6 +175,7 @@
       for (const id of ["birthdays-body", "tasks-body", "box-body", "wifi-body", "agenda-week"]) $(id).innerHTML = `<span class="small muted">${esc(e.message)}</span>`;
     }
   }
+  window.addEventListener("dash:refresh", () => refreshAll()); // Alfred vient de modifier l'agenda ou les tâches
   async function refreshBox() {
     if (document.visibilityState !== "visible") return;
     try { renderBox(await call({ action: "box" })); } catch { /* prochain essai */ }
