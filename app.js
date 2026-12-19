@@ -167,14 +167,22 @@
   addEventListener("resize", () => goTo(current(), false));
   update();
 
-  // Revenir tout seul à l'accueil après 2 minutes sans toucher l'écran
-  let idle;
-  const resetIdle = () => {
-    clearTimeout(idle);
-    idle = setTimeout(() => goTo(0), 2 * 60 * 1000);
+  // Défilement automatique : page suivante toutes les minutes (en boucle).
+  // Un geste de l'utilisateur remet le compteur à zéro.
+  const ROTATE_MS = 60 * 1000;
+  let rotate, auto = false;
+  const scheduleRotate = () => {
+    clearTimeout(rotate);
+    rotate = setTimeout(() => {
+      auto = true;
+      goTo((current() + 1) % pages.length);
+      setTimeout(() => { auto = false; }, 1500);
+      scheduleRotate();
+    }, ROTATE_MS);
   };
-  ["touchstart", "pointerdown", "scroll"].forEach((ev) => pager.addEventListener(ev, resetIdle, { passive: true }));
-  resetIdle();
+  const onUser = () => { if (!auto) scheduleRotate(); };
+  ["touchstart", "pointerdown", "wheel"].forEach((ev) => pager.addEventListener(ev, onUser, { passive: true }));
+  scheduleRotate();
 
   // Ouvrir directement une page : …/PhoneDash/#page=maison
   const want = new URLSearchParams(location.hash.slice(1)).get("page");
