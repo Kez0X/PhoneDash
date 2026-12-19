@@ -167,7 +167,7 @@
     }
     // changer de page : traité tout de suite sur le téléphone, sans Gemini
     const page = pageFor(q);
-    if (page) { window.dashGoTo?.(page); return hide(); }
+    if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 80); return; } // après fermeture : le tableau doit être visible pour défiler
     // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
     if (/\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     try {
@@ -180,7 +180,7 @@
       if (d.error) throw new Error(d.error);
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
       pending = d.ok.confirm ?? null;
-      if (d.ok.page && window.dashGoTo?.(d.ok.page)) return hide(); // Gemini a choisi une page
+      if (d.ok.page && window.DASH_PAGES?.includes(d.ok.page)) { hide(); setTimeout(() => window.dashGoTo(d.ok.page), 80); return; } // Gemini a choisi une page
       say(d.ok.text, true);
     } catch (e) {
       say(/GEMINI_API_KEY/.test(e.message) ? "Il me manque ma clé Gemini dans le relais." : "Oups, je n'arrive pas à répondre pour l'instant.");
