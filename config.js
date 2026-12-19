@@ -7,8 +7,7 @@ window.DASH_CONFIG = {
   weatherRefreshMinutes: 15,
 
   tcl: {
-    baseUrl: "https://data.grandlyon.com/siri-lite/2.0",          // temps réel bus (SIRI Lite)
-    wsUrl: "https://data.grandlyon.com/fr/datapusher/ws/rdata",   // alertes trafic
+    wsUrl: "https://data.grandlyon.com/fr/datapusher/ws/rdata",   // alertes trafic + prochains passages
     // Lignes dont on surveille l'état
     lines: [
       { id: "B", label: "B", kind: "metro" },
@@ -19,8 +18,8 @@ window.DASH_CONFIG = {
     // Prochains passages
     bus: {
       line: "63",
-      stopName: /mont[\s-]?louis/i,       // nom de l'arrêt dans les données TCL
-      excludeDestination: /golf|oullins/i, // on garde la direction Perrache (centre)
+      stopId: 2024,            // Mont-Louis, sens Perrache / Claudius Collonge (2023 = sens Oullins Le Golf)
+      stopName: "Mont-Louis",
       count: 3,
     },
     alertsRefreshMinutes: 5,
