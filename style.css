@@ -359,3 +359,9 @@ html, body {
 .sig i:nth-child(1) { height: 4px; } .sig i:nth-child(2) { height: 7px; } .sig i:nth-child(3) { height: 10px; } .sig i:nth-child(4) { height: 12px; }
 .sig i.on { background: #5fd38d; }
 .net-col .card-title span { text-transform: none; letter-spacing: 0; }
+/* Wi-Fi invité : le QR s'adapte à la hauteur de la carte */
+.wifi { display: flex; flex-direction: column; min-height: 0; }
+#wifi-body.wifi-qr { min-height: 0; align-items: stretch; }
+.wifi-qr .qr { width: auto; height: 100%; max-height: 100%; aspect-ratio: 1; max-width: 50%; }
+.wifi-qr > div:last-child { display: flex; flex-direction: column; justify-content: center; min-width: 0; font-size: 14px; }
+.wifi-qr .pw { font-size: 13px; }
