@@ -28,6 +28,7 @@
     chime();
   }
   function hide() {
+    quietUntil = Date.now() + 4000; freshRecognizer?.();
     open = false; speechSynthesis.cancel(); speakId++;
     if (rec) { const R = rec; rec = null; R.resolve(null); }
     document.body.classList.remove("claude-on");
@@ -70,13 +71,14 @@
     const rms = Math.sqrt(sum / data.length), dt = data.length / rate * 1000;
     if (R.calib.length < 3) { R.calib.push(rms); R.chunks.push(new Float32Array(data)); return; } // ~250 ms de bruit de fond
     R.floor ??= Math.max(Math.min(...R.calib), 0.003);
-    const loud = rms > Math.max(R.floor * 2.2, 0.02);
+    const loud = rms > Math.max(R.floor * 3.5, 0.06);
     R.chunks.push(new Float32Array(data)); R.total += dt;
-    if (loud) { R.started = true; R.silent = 0; face.classList.add("hear"); setTimeout(() => face.classList.remove("hear"), 120); }
+    if (loud) R.loudN = (R.loudN || 0) + 1;
+    if (loud && R.loudN >= 3) { R.started = true; R.silent = 0; face.classList.add("hear"); setTimeout(() => face.classList.remove("hear"), 120); }
     else if (R.started) R.silent += dt; else R.waited += dt;
     const done = (R.started && R.silent > 1100) || R.total > 12000;
     if (!R.started && R.waited > R.waitMs) { rec = null; return R.resolve(null); }
-    if (done) { rec = null; R.resolve(toWav(R.chunks, rate)); }
+    if (done) { rec = null; R.resolve(R.loudN >= 5 ? toWav(R.chunks, rate) : null); } // moins de ~0,4 s de voix : du bruit, on n'envoie rien
   }
   function toWav(chunks, rate) { // 16 kHz mono, 16 bits
     const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
@@ -90,9 +92,12 @@
     let bin = ""; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
     return btoa(bin);
   }
+  let rounds = 0;
   async function listen(followUp) {
+    if (followUp && ++rounds > 3) return hide();
+    if (!followUp) rounds = 0;
     setState("listen");
-    const wav = await record(followUp ? 5000 : 7000);
+    const wav = await record(followUp ? 4000 : 6000);
     if (!open) return;
     if (!wav) { followUp ? hide() : (closeTimer = setTimeout(hide, 800)); return; }
     setState("think");
@@ -192,12 +197,12 @@
     const id = ++speakId;
     setState("speak"); text.textContent = msg;
     // 1re phrase à part : Doom commence à parler pendant que la suite se prépare
-    const m = msg.match(/^(.+?[.!?…])\s+(.+)$/s);
-    const parts = m && m[1].length > 12 ? [m[1], m[2]] : [msg];
-    const bufs = parts.map((p) => ttsBuf(p));
+    const today = new Date().toDateString();
     try {
-      for (const b of bufs) await playBuf(await b, id);
-    } catch {
+      if (localStorage.getItem("doom-tts-off") === today) throw new Error("quota");
+      await playBuf(await ttsBuf(msg), id);
+    } catch (e) {
+      if (/quota/i.test(e.message)) localStorage.setItem("doom-tts-off", today);
       if (id === speakId) await androidSay(msg); // quota Gemini épuisé ou réseau : voix du téléphone
     }
     if (!open || id !== speakId) return;
@@ -221,17 +226,19 @@
     model = await window.Vosk.createModel(new URL(MODEL_URL, location.href).href);
     return model;
   }
+  let quietUntil = 0, freshRecognizer = null;
   async function startWake() {
     if (wake || open || document.visibilityState !== "visible") return;
     try {
       const m = await loadModel();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
       const ctx = new AudioContext();
-      const r = new m.KaldiRecognizer(ctx.sampleRate);
+      let r = null;
+      const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text)); };
       const fire = (t) => { if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 40); }
-        if (!open && WAKE_RE.test(t || "")) call(); };
-      r.on("partialresult", (msg) => fire(msg.result.partial));
-      r.on("result", (msg) => fire(msg.result.text));
+        if (!open && Date.now() > quietUntil && WAKE_RE.test(t || "")) call(); };
+      freshRecognizer = () => { try { r?.remove?.(); } catch {} r = new m.KaldiRecognizer(ctx.sampleRate); hook(r); if (wake) wake.r = r; };
+      freshRecognizer();
       const node = ctx.createScriptProcessor(4096, 1, 1);
       node.onaudioprocess = (e) => {
         if (rec) recFeed(e.inputBuffer.getChannelData(0), ctx.sampleRate);
@@ -239,7 +246,7 @@
       };
       // Micro plus sensible : on amplifie le son avant la reconnaissance du mot de réveil
       // gain fort (×10) pour entendre à 1–2 m, puis compresseur pour ne pas saturer quand on parle près
-      const gain = ctx.createGain(); gain.gain.value = 10;
+      const gain = ctx.createGain(); gain.gain.value = 4;
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -24; comp.knee.value = 20; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.25;
       ctx.createMediaStreamSource(stream).connect(gain).connect(comp).connect(node); node.connect(ctx.destination);
