@@ -142,3 +142,37 @@
     if (n.getHours() === 4 && n.getMinutes() === 0) location.reload();
   }, 60 * 1000);
 })();
+
+// ---------- Pages qu'on fait glisser + points de navigation ----------
+(() => {
+  const pager = document.getElementById("pager");
+  const dots = document.getElementById("dots");
+  const pages = [...pager.querySelectorAll(".page")];
+
+  dots.innerHTML = pages
+    .map((p, i) => `<button data-i="${i}" aria-label="${p.dataset.title}"><span>${p.dataset.title}</span></button>`)
+    .join("");
+  const buttons = [...dots.querySelectorAll("button")];
+
+  const current = () => Math.round(pager.scrollLeft / pager.clientWidth);
+  const goTo = (i, smooth = true) =>
+    pager.scrollTo({ left: i * pager.clientWidth, behavior: smooth ? "smooth" : "instant" });
+
+  function update() {
+    const i = current();
+    buttons.forEach((b, j) => b.classList.toggle("active", i === j));
+  }
+  pager.addEventListener("scroll", () => requestAnimationFrame(update), { passive: true });
+  buttons.forEach((b) => b.addEventListener("click", () => goTo(+b.dataset.i)));
+  addEventListener("resize", () => goTo(current(), false));
+  update();
+
+  // Revenir tout seul à l'accueil après 2 minutes sans toucher l'écran
+  let idle;
+  const resetIdle = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => goTo(0), 2 * 60 * 1000);
+  };
+  ["touchstart", "pointerdown", "scroll"].forEach((ev) => pager.addEventListener(ev, resetIdle, { passive: true }));
+  resetIdle();
+})();

@@ -10,44 +10,87 @@
   <title>PhoneDash</title>
 </head>
 <body>
-  <main class="grid">
-    <!-- Horloge -->
-    <section class="card clock">
-      <div id="time" class="time">--:--</div>
-      <div id="date" class="date"></div>
-    </section>
+  <div id="pager" class="pager">
 
-    <!-- Météo -->
-    <section class="card weather">
-      <header class="card-title" id="weather-place">Météo</header>
-      <div class="weather-now">
-        <span id="w-icon" class="w-icon">·</span>
-        <span id="w-temp" class="w-temp">--°</span>
-        <div class="w-meta">
-          <div id="w-label"></div>
-          <div id="w-extra" class="muted"></div>
+    <!-- ===================== Page 1 : Accueil ===================== -->
+    <main class="page grid home" data-title="Accueil">
+      <section class="card clock">
+        <div id="time" class="time">--:--</div>
+        <div id="date" class="date"></div>
+      </section>
+
+      <section class="card weather">
+        <header class="card-title" id="weather-place">Météo</header>
+        <div class="weather-now">
+          <span id="w-icon" class="w-icon">·</span>
+          <span id="w-temp" class="w-temp">--°</span>
+          <div class="w-meta">
+            <div id="w-label"></div>
+            <div id="w-extra" class="muted"></div>
+          </div>
         </div>
-      </div>
-      <div id="w-hours" class="w-hours"></div>
-      <div id="w-days" class="w-days"></div>
-    </section>
+        <div id="w-hours" class="w-hours"></div>
+        <div id="w-days" class="w-days"></div>
+      </section>
 
-    <!-- Repas de la semaine (PrepMyMeal, à brancher) -->
-    <section class="card meals">
-      <header class="card-title">Repas du jour</header>
-      <div id="meals-body" class="placeholder">Bientôt relié à PrepMyMeal</div>
-    </section>
+      <section class="card tcl-summary">
+        <header class="card-title">TCL</header>
+        <div id="tcl-lines" class="tcl-lines"></div>
+        <div class="bus-block">
+          <div class="bus-head">
+            <span class="badge bus">63</span>
+            <span class="muted" id="bus-stop-label">Mont-Louis → Perrache</span>
+          </div>
+          <div id="bus-next" class="bus-next muted">—</div>
+        </div>
+      </section>
 
-    <!-- Courses (PrepMyMeal, à brancher) -->
-    <section class="card shopping">
-      <header class="card-title">Courses</header>
-      <div id="shopping-body" class="placeholder">Bientôt relié à PrepMyMeal</div>
-    </section>
-  </main>
+      <section class="card today">
+        <header class="card-title">Repas du jour</header>
+        <div class="placeholder">Bientôt : tes recettes</div>
+      </section>
+    </main>
 
+    <!-- ===================== Page 2 : Infos trafic ===================== -->
+    <main class="page single" data-title="Trafic">
+      <section class="card full">
+        <header class="card-title row">
+          <span>Infos trafic TCL</span>
+          <button id="open-settings" class="icon-btn" aria-label="Réglages">⚙</button>
+        </header>
+        <div id="tcl-alerts" class="alerts muted">—</div>
+      </section>
+    </main>
+
+    <!-- ===================== Page 3 : Repas ===================== -->
+    <main class="page single" data-title="Repas">
+      <section class="card full">
+        <header class="card-title">Repas de la semaine & courses</header>
+        <div class="placeholder">Bientôt : menus de la semaine et liste de courses</div>
+      </section>
+    </main>
+  </div>
+
+  <nav id="dots" class="dots"></nav>
   <div id="status" class="status"></div>
+
+  <!-- Réglages (stockés uniquement sur cet appareil) -->
+  <dialog id="settings" class="settings">
+    <form method="dialog" id="settings-form">
+      <h2>Réglages TCL</h2>
+      <p class="muted small">Compte data.grandlyon.com. Enregistré uniquement sur ce téléphone, jamais envoyé ailleurs qu'à data.grandlyon.com.</p>
+      <label>Identifiant (e-mail)<input name="glUser" type="email" autocomplete="username"></label>
+      <label>Mot de passe<input name="glPass" type="password" autocomplete="current-password"></label>
+      <label>Codes d'arrêt du 63 (optionnel, séparés par des virgules)<input name="stopRefs" placeholder="détection automatique"></label>
+      <div class="actions">
+        <button value="cancel" formnovalidate>Annuler</button>
+        <button value="save" class="primary">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="config.js"></script>
   <script src="app.js"></script>
+  <script src="tcl.js"></script>
 </body>
 </html>
