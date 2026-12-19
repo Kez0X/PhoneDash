@@ -378,6 +378,7 @@ html, body {
 /* Mode nuit */
 .night-screen { display: none; position: fixed; inset: 0; text-align: center; z-index: 1000; background: #000; align-items: center; justify-content: center; flex-direction: column; gap: 10px; }
 body.night .night-screen { display: flex; }
+body.night.claude-on .night-screen { display: none; } /* Doom passe devant l'écran de nuit */
 #night-time { font-size: 18vh; font-weight: 300; color: #3a3f4b; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 2s; }
 .night-next { color: #2c303a; font-size: 3.2vh; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 2s; }
 
@@ -391,7 +392,7 @@ body.night .night-screen { display: flex; }
 .tonight { flex: 0 0 auto; margin-bottom: 14px; }
 
 /* ---------- Claude : écran de conversation ---------- */
-#claude { position: fixed; inset: 0; z-index: 50; background: #000; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+#claude { position: fixed; inset: 0; z-index: 2000; background: #000; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
 body.claude-on #claude { display: flex; animation: c-in .35s ease-out; }
 @keyframes c-in { from { opacity: 0; } to { opacity: 1; } }
 .c-face { --lx: 0; display: flex; gap: 46px; transform: translateX(calc(var(--lx) * 18px)); transition: transform .6s ease; }
