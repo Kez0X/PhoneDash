@@ -74,6 +74,11 @@
   }
   function renderNetwork(r) {
     if (r.error || !r.ok.main) return;
+    const who = (window.DASH_CONFIG?.presenceDevice || "").toLowerCase();
+    if (who) {
+      const home = [...r.ok.main, ...r.ok.guest].some((d) => d.name.toLowerCase() === who);
+      window.dispatchEvent(new CustomEvent("dash:presence", { detail: home }));
+    }
     $("net-main").innerHTML = devList(r.ok.main, "Aucun appareil");
     $("net-guest").innerHTML = devList(r.ok.guest, "Aucun invité connecté");
     $("net-main-count").textContent = `· ${r.ok.main.length}`;

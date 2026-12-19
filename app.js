@@ -125,15 +125,31 @@
 
   function setStatus(msg) { $("status").textContent = msg; }
 
-  // ---------- Garder l'écran allumé tant que la page est affichée ----------
-  async function keepAwake() {
-    try {
-      if ("wakeLock" in navigator) await navigator.wakeLock.request("screen");
-    } catch { /* refusé (pas de HTTPS ou batterie faible) : pas grave */ }
+  // ---------- Garder l'écran allumé seulement quand quelqu'un est là ----------
+  // Présent = le téléphone de Luka est sur le Wi-Fi de la maison (info Freebox, page Maison)
+  // ou l'écran a été touché / réveillé dans les 10 dernières minutes.
+  // Sinon on lâche l'écran : Android l'éteint après son délai de veille.
+  const TOUCH_MS = 10 * 60 * 1000;
+  let lock = null, lastTouch = Date.now(), ownerHome = null;
+  const wanted = () => ownerHome === true || Date.now() - lastTouch < TOUCH_MS;
+  async function syncWake() {
+    if (document.visibilityState !== "visible") return;
+    if (wanted() && !lock && "wakeLock" in navigator) {
+      try {
+        lock = await navigator.wakeLock.request("screen");
+        lock.addEventListener("release", () => { lock = null; });
+      } catch { /* refusé (batterie faible…) : pas grave */ }
+    } else if (!wanted() && lock) {
+      await lock.release().catch(() => {});
+      lock = null;
+    }
   }
-  keepAwake();
+  window.addEventListener("dash:presence", (e) => { ownerHome = e.detail; syncWake(); });
+  ["pointerdown", "touchstart"].forEach((ev) => addEventListener(ev, () => { lastTouch = Date.now(); syncWake(); }, { passive: true }));
+  setInterval(syncWake, 30 * 1000);
+  syncWake();
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") { keepAwake(); refreshWeather(); }
+    if (document.visibilityState === "visible") { lastTouch = Date.now(); syncWake(); refreshWeather(); }
   });
 
   // Recharger la page une fois par jour (vers 4 h) pour récupérer les mises à jour

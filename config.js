@@ -6,6 +6,9 @@ window.DASH_CONFIG = {
   timezone: "Europe/Paris",
   weatherRefreshMinutes: 15,
 
+  // Nom (dans la Freebox) du téléphone qui signale « je suis à la maison »
+  presenceDevice: "Téléphone portable Luka",
+
   tcl: {
     wsUrl: "https://data.grandlyon.com/fr/datapusher/ws/rdata",   // alertes trafic + prochains passages
     // Lignes dont on surveille l'état
