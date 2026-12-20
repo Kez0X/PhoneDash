@@ -39,6 +39,7 @@
     closingT = setTimeout(() => { ui.classList.remove("closing"); if (!open) document.body.classList.remove("claude-on"); }, 480);
     setState("off"); history = [];
     setTimeout(syncMic, 300); // la radio a pu démarrer ou s'arrêter pendant la conversation
+    tempVoice = null; // « parle moins fort » ne valait que pour cette conversation
   }
   ui.addEventListener("pointerdown", (e) => { e.stopPropagation(); hide(); });
 
@@ -381,7 +382,9 @@
 
   // ---------- Réponse à voix haute : voix Gemini « Charon », sinon voix Android ----------
   let actx = null, speakId = 0, curSrc = null, lastSaid = "", cutOff = false;
-  const voiceVol = () => +(localStorage.getItem("alfred-voice-vol") || 1);
+  // Volume de sa voix : temporaire (cette conversation) sauf si on demande un réglage permanent
+  let tempVoice = null;
+  const voiceVol = () => tempVoice ?? +(localStorage.getItem("alfred-voice-vol") || 1);
   // Volume selon la distance : niveau de la voix mesuré au micro (test du 20/12 : bureau ≈ 100–125, canapé ≈ 20–55).
   // ×1 de près, puis plus fort quand on s'éloigne, jusqu'à ×1,8. Référence réglable : localStorage alfred-near-level.
   function distFactor() {
@@ -404,7 +407,8 @@
     else if (/moins fort|baisse|diminue|trop fort|doucement|plus bas/.test(t)) v -= /beaucoup|bien moins/.test(t) ? 0.4 : 0.2;
     else return null;
     v = Math.round(Math.min(1.8, Math.max(0.25, v)) * 100) / 100;
-    localStorage.setItem("alfred-voice-vol", v);
+    if (/d[ée]finitiv|toujours|tout le temps|à chaque fois|d[ée]sormais|dor[ée]navant|à partir de maintenant|pour de bon|r[ée]glage/.test(t)) { localStorage.setItem("alfred-voice-vol", v); tempVoice = null; return v < old ? "C'est noté, je parlerai moins fort désormais." : "C'est noté, je parlerai plus fort désormais."; }
+    tempVoice = v;
     return v >= 1.8 ? "Je ne peux pas parler plus fort." : v <= 0.25 ? "Je parle le plus bas possible." : `D'accord, je parle ${v < old ? "moins" : v > old ? "plus" : "aussi"} fort. Comme ça, c'est mieux ?`;
   }
   const audio = () => (actx ??= new AudioContext());

@@ -34,6 +34,10 @@
     if (h >= 21 && h < 23) return 0.14; // fin de soirée
     return 0.08;                        // nuit
   }
+  // Réglage permanent (seulement si on le dit : « définitivement », « toujours », « désormais »…) : multiplie les niveaux de base.
+  // Sinon, « plus fort / moins fort » ne vaut que pour la musique en cours (remis à zéro à la musique suivante).
+  const PERM = /d[ée]finitiv|toujours|tout le temps|à chaque fois|d[ée]sormais|dor[ée]navant|à partir de maintenant|pour de bon|r[ée]glage/;
+  const permGain = () => +(localStorage.getItem("radio-gain") || 1);
   let offset = 0;
   const yt = { player: null, ready: null, queue: [], i: 0 }; // lecteur YouTube (morceaux à la demande)
   const audio = new Audio();
@@ -43,7 +47,7 @@
   const ducked = () => document.body.classList.contains("claude-on") || document.body.classList.contains("timer-ring");
   window.radioVoiceDuck = (ms = 3500) => { if (!current) return; const was = Date.now() < voiceDuckUntil; voiceDuckUntil = Date.now() + ms; if (!was) { applyVolume(); setTimeout(function un() { if (Date.now() < voiceDuckUntil) return setTimeout(un, 300); applyVolume(); }, ms); } };
   function applyVolume() {
-    const v = Math.min(1, Math.max(0.05, baseVolume() + offset));
+    const v = Math.min(1, Math.max(0.03, baseVolume() * permGain() + offset));
     // Alfred réveillé : la radio est coupée net (pas juste baissée), sinon elle brouille l'enregistrement de la voix ;
     // le flux continue en silence, la musique revient instantanément quand il se rendort
     const vd = Date.now() < voiceDuckUntil ? 0.2 : 1;
@@ -114,16 +118,24 @@
       stop(); return "OK, j'arrête la musique.";
     }
     if (current && !/parle|ta voix|tu parles/.test(t)) { // volume de la musique (la voix d'Alfred se règle dans claude.js)
-      const set = (v) => { offset = Math.min(1, Math.max(0.05, v)) - baseVolume(); applyVolume(); return `Je mets la musique à ${Math.round((baseVolume() + offset) * 100)} %.`; };
-      const now = baseVolume() + offset;
+      const perm = PERM.test(t), base = () => baseVolume() * permGain();
+      const set = (v) => {
+        v = Math.min(1, Math.max(0.03, v));
+        if (perm) { localStorage.setItem("radio-gain", (v / baseVolume()).toFixed(3)); offset = 0; applyVolume(); return `C'est noté, ce sera mon volume habituel désormais : ${Math.round(v * 100)} % à cette heure-ci.`; }
+        offset = v - base(); applyVolume(); return `Je mets la musique à ${Math.round(v * 100)} %.`;
+      };
+      const now = base() + offset;
       const n = /volume|son|musique|radio|%|pour ?cent/.test(t) && t.match(/(\d{1,3})\s*(%|pour ?cent|sur 10)?/);
       if (n) return set(n[2] === "sur 10" || (!n[2] && +n[1] <= 10) ? +n[1] / 10 : +n[1] / 100);
-      if (/(volume|son).*(normal|d'habitude|par d[ée]faut)|remets? (le )?(volume|son)/.test(t)) { offset = 0; applyVolume(); return "Volume normal."; }
+      if (/(volume|son).*(normal|d'habitude|par d[ée]faut)|remets? (le )?(volume|son)/.test(t)) {
+        if (/r[ée]glage d'origine|r[ée]initialise|comme au d[ée]but/.test(t)) localStorage.removeItem("radio-gain");
+        offset = 0; applyVolume(); return "Volume habituel.";
+      }
       if (/à fond|au max/.test(t)) return set(1);
       if (/(volume|son).*(moiti[ée])|à moiti[ée]/.test(t)) return set(0.5);
       if (/au minimum|tout (bas|doucement)|tr[eè]s bas/.test(t)) return set(0.1);
-      if (/plus fort|monte|augmente|on n'entend rien|j'entends pas/.test(t)) return set(now + (/beaucoup|bien plus/.test(t) ? 0.3 : /un peu|un poil|l[ée]g[eè]rement/.test(t) ? 0.08 : 0.15));
-      if (/moins fort|baisse|diminue|trop fort/.test(t)) return set(now - (/beaucoup|bien moins/.test(t) ? 0.3 : /un peu|un poil|l[ée]g[eè]rement/.test(t) ? 0.08 : 0.15));
+      if (/plus fort|monte|augmente|on n'entend rien|j'entends pas/.test(t)) return set(now + (/beaucoup|bien plus/.test(t) ? 0.2 : /un peu|un poil|l[ée]g[eè]rement/.test(t) ? 0.05 : 0.1));
+      if (/moins fort|baisse|diminue|trop fort/.test(t)) return set(now - (/beaucoup|bien moins/.test(t) ? 0.15 : /un peu|un poil|l[ée]g[eè]rement/.test(t) ? 0.04 : 0.08));
     }
     if (current && /(c'est quoi|quel est|qu'est-ce que c'est).*(morceau|chanson|titre|musique)|qui chante/.test(t)) {
       await fetchMeta();
