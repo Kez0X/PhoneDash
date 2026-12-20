@@ -6,7 +6,7 @@
   const TJS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3/dist/transformers.min.js";
   const MODEL = "Xenova/wavlm-base-plus-sv";
   const KEY = "voiceprints";
-  const THRESHOLD = () => +(localStorage.getItem("voice-threshold") || 0.8); // à ajuster d'après les scores du journal
+  const THRESHOLD = () => +(localStorage.getItem("voice-threshold") || 0.6); // à ajuster d'après les scores du journal
   let loading = null;
 
   function load() {

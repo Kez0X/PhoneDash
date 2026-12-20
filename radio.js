@@ -106,7 +106,7 @@
       stop(); return "OK, j'arrête la musique.";
     }
     if (current && !/parle|ta voix|tu parles/.test(t)) { // volume de la musique (la voix d'Alfred se règle dans claude.js)
-      const set = (v) => { offset = Math.min(1, Math.max(0.05, v)) - baseVolume(); applyVolume(); return `Volume à ${Math.round((baseVolume() + offset) * 100)} %.`; };
+      const set = (v) => { offset = Math.min(1, Math.max(0.05, v)) - baseVolume(); applyVolume(); return `Je mets la musique à ${Math.round((baseVolume() + offset) * 100)} %.`; };
       const now = baseVolume() + offset;
       const n = /volume|son|musique|radio|%|pour ?cent/.test(t) && t.match(/(\d{1,3})\s*(%|pour ?cent|sur 10)?/);
       if (n) return set(n[2] === "sur 10" || (!n[2] && +n[1] <= 10) ? +n[1] / 10 : +n[1] / 100);
@@ -121,6 +121,9 @@
       await fetchMeta();
       return meta ? `C'est ${meta.replace(" — ", ", avec ")}.`.replace(/^C'est (.+), avec (.+)\.$/, "C'est $2, de $1.") : "Je n'ai pas le titre pour l'instant.";
     }
+    // régler le son alors que rien ne joue : on le dit, plutôt que de faire semblant
+    if (!current && /(baisse|monte|r[eè]gle|augmente|diminue|mets?).{0,20}(\bson\b|volume)|(\bson\b|volume).{0,15}\d/.test(t) && !/parle|ta voix/.test(t))
+      return "Il n'y a pas de musique en ce moment. Si c'est ma voix, dis-moi de parler plus fort ou moins fort.";
     const wantsMusic = /musique|radio|\bfip\b|paradise|france musique|mets (du|de la|un peu de)|joue|écouter|ecouter|ambiance/.test(t);
     if (!wantsMusic) return null;
     if (/^(qu'est-ce|c'est quoi|quelle|quel)/.test(t) && !/mets|joue|lance/.test(t)) return null; // une question sur la musique, pas un ordre

@@ -312,9 +312,10 @@
   const voiceVol = () => +(localStorage.getItem("alfred-voice-vol") || 1);
   function voiceVolume(q) {
     const t = q.toLowerCase();
-    const aboutVoice = /parle|ta voix|tu parles|chuchote/.test(t) || (!window.radioPlaying?.() && /plus fort|moins fort|trop fort|volume|monte le son|baisse le son|on n'entend rien|j'entends pas/.test(t));
+    // sa voix seulement si on parle de sa voix (« parle moins fort ») ; « le son », « le volume » = la musique
+    const aboutVoice = /parle|ta voix|tu parles|chuchote/.test(t) || (!window.radioPlaying?.() && /plus fort|moins fort|trop fort|on n'entend rien|j'entends pas/.test(t) && !/son\b|volume|musique|radio/.test(t));
     if (!aboutVoice) return null;
-    let v = voiceVol();
+    let v = voiceVol(); const old = v;
     const n = /volume|%|pour ?cent/.test(t) && t.match(/(\d{1,3})\s*(%|pour ?cent)?/);
     if (n) v = n[2] || +n[1] > 10 ? +n[1] / 100 : +n[1] / 10;
     else if (/normal|d'habitude|par d[ée]faut/.test(t)) v = 1;
@@ -324,7 +325,7 @@
     else return null;
     v = Math.round(Math.min(1.8, Math.max(0.25, v)) * 100) / 100;
     localStorage.setItem("alfred-voice-vol", v);
-    return v >= 1.8 ? "Je ne peux pas parler plus fort." : v <= 0.25 ? "Je suis au plus bas." : "Comme ça, c'est mieux ?";
+    return v >= 1.8 ? "Je ne peux pas parler plus fort." : v <= 0.25 ? "Je parle le plus bas possible." : `D'accord, je parle ${v < old ? "moins" : v > old ? "plus" : "aussi"} fort. Comme ça, c'est mieux ?`;
   }
   const audio = () => (actx ??= new AudioContext());
   async function ttsBuf(t) {
