@@ -81,6 +81,7 @@
       window.DASH_HOME = (window.DASH_CONFIG?.presenceDevices || []).filter((n) => names.includes(n.toLowerCase()));
       window.dispatchEvent(new CustomEvent("dash:presence", { detail: home }));
     }
+    window.dispatchEvent(new CustomEvent("dash:network", { detail: [...r.ok.main, ...r.ok.guest] }));
     $("net-main").innerHTML = devList(r.ok.main, "Aucun appareil");
     $("net-guest").innerHTML = devList(r.ok.guest, "Aucun invité connecté");
     $("net-main-count").textContent = `· ${r.ok.main.length}`;

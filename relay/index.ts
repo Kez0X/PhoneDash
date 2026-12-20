@@ -163,6 +163,8 @@ async function box() {
   const devices = active.map((h: any) => {
     const wi = h.access_point?.wifi_information ?? {};
     return {
+      id: String(h.id ?? h.l2ident?.id ?? ""),          // identifiant stable (adresse MAC) pour la surveillance
+      first: h.first_activity ?? null,                   // première fois vu par la Freebox (secondes)
       name: h.primary_name || h.default_name || h.vendor_name || "Appareil inconnu",
       named: !!h.primary_name_manual,
       type: h.host_type,
@@ -349,7 +351,7 @@ async function ask(body: any) {
     .filter((m: any) => m && typeof m.text === "string" && (m.role === "user" || m.role === "model"))
     .map((m: any) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) }] }));
   const question = String(body.question ?? "").slice(0, 1000);
-  let ctx = String(body.context ?? "").slice(0, 2000);
+  let ctx = String(body.context ?? "").slice(0, 4000);
   if (!/qui te parle|qui parle/.test(ctx)) ctx = "On ne sait pas qui parle. " + ctx;
   const wantsAgenda = /agenda|rendez|rdv|créneau|creneau|demain|aujourd|semaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|soir|matin|heure|tâche|tache|faire|ajout|note|rappel|déplace|deplace|décale|decale|coche|prévu|prevu|occupé|libre|planning/i.test(question + " " + history.map((h: any) => h.parts[0].text).join(" "));
   const ag = wantsAgenda ? await agendaFor().catch(() => null) : null;
