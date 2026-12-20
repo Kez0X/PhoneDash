@@ -155,7 +155,7 @@
     const idP = window.VoiceId?.enrolled().length ? window.VoiceId.identify(lastPcm).catch(() => null) : null;
     try {
       const d = await post({ action: "stt", audio: wav });
-      q = (d.ok?.text ?? "").trim().replace(/^\s*(eh |hey |ok |dis )?alfred[\s,.!?]*/i, "").trim();
+      q = (d.ok?.text ?? "").trim().replace(/^\s*(eh |hey |ok |dis )?(al)?fred[\s,.!?]*/i, "").trim();
       speaker = whoSpeaks(d.ok?.voice);
     } catch {}
     voiceNote = "";

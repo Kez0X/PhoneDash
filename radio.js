@@ -122,7 +122,7 @@
       return meta ? `C'est ${meta.replace(" — ", ", avec ")}.`.replace(/^C'est (.+), avec (.+)\.$/, "C'est $2, de $1.") : "Je n'ai pas le titre pour l'instant.";
     }
     // régler le son alors que rien ne joue : on le dit, plutôt que de faire semblant
-    if (!current && /(baisse|monte|r[eè]gle|augmente|diminue|mets?).{0,20}(\bson\b|volume)|(\bson\b|volume).{0,15}\d/.test(t) && !/parle|ta voix/.test(t))
+    if (!current && /(baisse|monte|r[eè]gle|augmente|diminue).{0,20}(\bson\b|volume)|(\bson\b|volume).{0,15}\d/.test(t) && !/parle|ta voix/.test(t))
       return "Il n'y a pas de musique en ce moment. Si c'est ma voix, dis-moi de parler plus fort ou moins fort.";
     const wantsMusic = /musique|radio|\bfip\b|paradise|france musique|mets (du|de la|un peu de)|joue|écouter|ecouter|ambiance/.test(t);
     if (!wantsMusic) return null;
