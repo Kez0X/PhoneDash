@@ -33,6 +33,7 @@
     if (rec) { const R = rec; rec = null; R.resolve(null); }
     document.body.classList.remove("claude-on");
     setState("off"); history = [];
+    setTimeout(syncMic, 300); // la radio a pu démarrer ou s'arrêter pendant la conversation
   }
   ui.addEventListener("pointerdown", (e) => { e.stopPropagation(); hide(); });
 
@@ -149,6 +150,7 @@
       o ? `Tenue conseillée ${o.when.toLowerCase()} : ${o.main}${o.extras.length ? ", " + o.extras.join(", ") : ""} (ressenti ${o.lo} à ${o.hi} °C).` : "",
       t("#next-event") ? `Prochain rendez-vous : ${t("#next-event")}.` : "",
       t("#today-meal") ? `Repas de ce soir : ${t("#today-meal")}.` : "",
+      window.DASH_BATTERY ? `Batterie de ce téléphone (celui du tableau de bord) : ${window.DASH_BATTERY.pct} %, ${window.DASH_BATTERY.charging ? "branché sur secteur" : "sur batterie"}, ${window.DASH_BATTERY.text}.` : "",
     ].filter(Boolean).join(" ");
   }
   let pending = null; // modification d'agenda/tâche en attente du « oui »
@@ -302,17 +304,23 @@
     return model;
   }
   let quietUntil = 0, freshRecognizer = null;
+  // Pendant la musique : le haut-parleur couvre la voix. On passe alors le micro en « mode appel »
+  // (annulation d'écho d'Android : il retire du micro ce que le téléphone joue lui-même), et on ne
+  // cherche plus que le mot « Alfred » (grammaire réduite : les paroles des chansons ne le perturbent plus).
+  // Désactivable avec localStorage « alfred-aec » = "off" si le son de la radio en souffre.
+  const musicMode = () => !!window.radioPlaying?.();
   async function startWake() {
     if (wake || open || document.visibilityState !== "visible") return;
     try {
       const m = await loadModel();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
+      const music = musicMode(), aec = music && localStorage.getItem("alfred-aec") !== "off";
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: aec, noiseSuppression: aec, autoGainControl: true, channelCount: 1 } });
       const ctx = new AudioContext();
       let r = null;
       const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text)); };
       const fire = (t) => { if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 40); }
         if (!open && Date.now() > quietUntil && WAKE_RE.test(t || "")) call(); };
-      freshRecognizer = () => { try { r?.remove?.(); } catch {} r = new m.KaldiRecognizer(ctx.sampleRate); hook(r); if (wake) wake.r = r; };
+      freshRecognizer = () => { try { r?.remove?.(); } catch {} r = music ? new m.KaldiRecognizer(ctx.sampleRate, JSON.stringify(["alfred", "[unk]"])) : new m.KaldiRecognizer(ctx.sampleRate); hook(r); if (wake) wake.r = r; };
       freshRecognizer();
       const node = ctx.createScriptProcessor(4096, 1, 1);
       node.onaudioprocess = (e) => {
@@ -325,7 +333,7 @@
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -24; comp.knee.value = 20; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.25;
       ctx.createMediaStreamSource(stream).connect(gain).connect(comp).connect(node); node.connect(ctx.destination);
-      wake = { stream, ctx, node, r };
+      wake = { stream, ctx, node, r, music };
       document.body.classList.add("claude-ready");
     } catch (e) {
       console.warn("Claude : réveil vocal indisponible", e);
@@ -336,6 +344,9 @@
     try { wake.node.disconnect(); wake.stream.getTracks().forEach((t) => t.stop()); wake.ctx.close(); wake.r.remove?.(); } catch {}
     wake = null; document.body.classList.remove("claude-ready");
   }
+  // Change de réglage micro quand la radio démarre ou s'arrête (pas pendant une conversation)
+  function syncMic() { if (wake && !open && wake.music !== musicMode()) { stopWake(); startWake(); } }
+  window.alfredSyncMic = syncMic;
   document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? startWake() : stopWake()));
   startWake();
 })();

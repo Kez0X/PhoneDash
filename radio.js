@@ -28,7 +28,7 @@
   // Le réglage « plus fort / moins fort » s'ajoute à ce niveau de base pour la session d'écoute.
   function baseVolume(h = new Date().getHours()) {
     if (h >= 7 && h < 9) return 0.45;   // réveil en douceur
-    if (h >= 9 && h < 19) return 0.8;   // journée
+    if (h >= 9 && h < 19) return 0.65;  // journée (pas trop fort : le micro est juste à côté)
     if (h >= 19 && h < 21) return 0.55; // soirée
     if (h >= 21 && h < 23) return 0.35; // fin de soirée
     return 0.2;                         // nuit
@@ -78,6 +78,7 @@
     audio.src = st.url; applyVolume();
     render();
     clearInterval(metaTimer); fetchMeta(); metaTimer = setInterval(fetchMeta, 30 * 1000);
+    window.alfredSyncMic?.();
     try { await audio.play(); return true; }
     catch (e) { console.warn("radio", e); return false; }
   }
@@ -85,6 +86,7 @@
     if (!current) return false;
     audio.pause(); audio.removeAttribute("src"); audio.load();
     current = null; meta = ""; clearInterval(metaTimer); render();
+    window.alfredSyncMic?.();
     return true;
   }
   window.radioStop = stop;

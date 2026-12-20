@@ -283,8 +283,8 @@ html, body {
   grid-template-columns: 1fr 1fr 1fr;
   grid-template-rows: 1fr 1fr;
   grid-template-areas:
-    "sport birthdays box"
-    "sport tasks     wifi";
+    "sport   birthdays box"
+    "battery tasks     wifi";
 }
 .sport { grid-area: sport; }
 .birthdays { grid-area: birthdays; }
@@ -433,3 +433,18 @@ body.has-radio #radio { display: flex; }
 #radio .r-m { font-size: 14px; color: #9fb0d0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.night #radio { background: #0b0d12; border-color: #1c2230; color: #5d6780; }
 body.night #radio .r-m { color: #3a4256; }
+
+/* Batterie du téléphone (Maison) */
+.battery { grid-area: battery; }
+.bat { display: flex; flex-direction: column; gap: 8px; flex: 1; color: var(--text); }
+.bat-gauge { position: relative; height: 22px; border: 2px solid var(--muted); border-radius: 6px; padding: 2px; }
+.bat-gauge::after { content: ""; position: absolute; right: -7px; top: 5px; width: 4px; height: 8px; background: var(--muted); border-radius: 0 2px 2px 0; }
+.bat-fill { height: 100%; border-radius: 3px; background: #5fd38d; }
+.bat.low .bat-fill { background: #ff7a7a; }
+.bat.charging .bat-fill { background: var(--accent); }
+.bat-bolt { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; }
+.bat-pct strong { font-size: 40px; line-height: 1; }
+.bat-advice { margin-top: auto; font-weight: 600; color: #ff7a7a; }
+.bat-advice.ok { color: #5fd38d; }
+.bat-alert { margin-top: 6px; font-size: 14px; color: #ff7a7a; }
+.bat-alert:empty { display: none; }
