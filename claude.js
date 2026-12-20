@@ -182,7 +182,8 @@
     Trafic: /\b(trafic|tcl|bus|m[ée]tro|tram|transports?)/i,
     Agenda: /\b(agenda|calendrier|planning|rendez-vous|rdv)/i,
     Maison: /\b(maison|freebox|box|t[ée]l[ée]s?|fire)/i,
-    "Réseau": /\b(r[ée]seau|wi-?fi|appareils|connect[ée]s)/i,
+    "Réseau": /\b(r[ée]seau|wi-?fi|appareils|connect[ée]s)(?!.*d[ée]bit)/i,
+    "Débit": /\b(d[ée]bit|latence|ping|vitesse (de la |d'internet|de connexion)|speed ?test)/i,
     Repas: /\b(repas|menus?|manger|d[îi]ner|recettes?|courses)/i,
   };
   function pageFor(q) {
