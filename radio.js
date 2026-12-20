@@ -79,6 +79,7 @@
     render();
     clearInterval(metaTimer); fetchMeta(); metaTimer = setInterval(fetchMeta, 30 * 1000);
     window.alfredSyncMic?.();
+    localStorage.setItem("radio-on", JSON.stringify({ key: st.key, t: Date.now() }));
     try { await audio.play(); return true; }
     catch (e) { console.warn("radio", e); return false; }
   }
@@ -86,6 +87,7 @@
     if (!current) return false;
     audio.pause(); audio.removeAttribute("src"); audio.load();
     current = null; meta = ""; clearInterval(metaTimer); render();
+    localStorage.removeItem("radio-on");
     window.alfredSyncMic?.();
     return true;
   }
@@ -124,4 +126,14 @@
     const ok = await play(st);
     return ok ? `Je mets ${st.name}.` : "Touche l'écran une fois, puis redemande-moi : le téléphone bloque le son tant qu'on ne l'a pas touché.";
   };
+
+  // Reprise après un rechargement de la page (mise à jour, rechargement de 4 h…) : la radio repart,
+  // sauf la nuit. Si le navigateur bloque le son sans geste, elle repart au premier toucher.
+  try {
+    const saved = JSON.parse(localStorage.getItem("radio-on") || "null"), h = new Date().getHours();
+    const st = saved && STATIONS.find((x) => x.key === saved.key);
+    if (st && h >= 7 && h < 23) {
+      play(st).then((ok) => { if (!ok) addEventListener("pointerdown", () => { if (current === st && audio.paused) audio.play().catch(() => {}); }, { once: true, capture: true }); });
+    } else localStorage.removeItem("radio-on");
+  } catch {}
 })();
