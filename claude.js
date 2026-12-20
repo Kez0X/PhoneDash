@@ -111,7 +111,8 @@
       out[i] = m / (b - a); peak = Math.max(peak, Math.abs(out[i]));
     }
     const g = peak > 0.001 ? Math.min(8, 0.9 / peak) : 1, pcm = new Int16Array(len);
-    for (let i = 0; i < len; i++) pcm[i] = Math.max(-1, Math.min(1, out[i] * g)) * 32767;
+    for (let i = 0; i < len; i++) { out[i] = Math.max(-1, Math.min(1, out[i] * g)); pcm[i] = out[i] * 32767; }
+    lastPcm = out; // gardé pour l'empreinte vocale
     const buf = new ArrayBuffer(44 + pcm.length * 2), dv = new DataView(buf), w = (p, t) => [...t].forEach((c, k) => dv.setUint8(p + k, c.charCodeAt(0)));
     w(0, "RIFF"); dv.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVEfmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
     dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, pcm.length * 2, true);
@@ -119,7 +120,7 @@
     let bin = ""; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
     return btoa(bin);
   }
-  let rounds = 0, speaker = "";
+  let rounds = 0, speaker = "", lastPcm = null, voiceNote = "";
   const PAGE_RE = {
     Accueil: /\b(accueil|d[ée]but|principale?|m[ée]t[ée]o|tenue)/i,
     Trafic: /\b(trafic|tcl|bus|m[ée]tro|tram|transports?)/i,
@@ -150,13 +151,21 @@
     if (!wav) { followUp ? hide() : (closeTimer = setTimeout(hide, 800)); return; }
     setState("think");
     let q = "";
+    // empreinte vocale en parallèle de la transcription (sur le téléphone)
+    const idP = window.VoiceId?.enrolled().length ? window.VoiceId.identify(lastPcm).catch(() => null) : null;
     try {
       const d = await post({ action: "stt", audio: wav });
       q = (d.ok?.text ?? "").trim().replace(/^\s*(eh |hey |ok |dis )?alfred[\s,.!?]*/i, "").trim();
       speaker = whoSpeaks(d.ok?.voice);
     } catch {}
+    voiceNote = "";
+    if (idP) {
+      const r = await Promise.race([idP, new Promise((ok) => setTimeout(ok, 3000, null))]);
+      if (r) { voiceNote = ` [voix ${r.name || "?"} ${Object.entries(r.scores).map(([n, v]) => n + " " + v.toFixed(2)).join(" ")}]`; if (r.name) speaker = r.name; }
+      else voiceNote = " [voix : trop lent]";
+    }
     window.__lastQuestion = q;
-    try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + " · " + (q || "(rien compris)")); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
+    try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + voiceNote + " · " + (q || "(rien compris)")); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
     if (!open) return;
     if (pre && q && isEcho(q)) { (window.__bargeLog ??= []).push("écho ignoré : " + q); return listen(true); } // c'était sa propre voix
     if (!q) return pre ? listen(true) : followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
@@ -211,6 +220,8 @@
       else { pending = op; say("Je n'ai pas bien compris. Tu confirmes, oui ou non ?", true); } // réponse ambiguë : on redemande
       return;
     }
+    // « apprends ma voix » : enregistrement de l'empreinte vocale
+    if (/(apprends?|enregistre|m[ée]morise|retiens).{0,25}\bma voix\b|reconna[iî]tre ma voix/i.test(q)) return enroll(q);
     // minuteurs : traités sur le téléphone, sans Gemini
     const local = window.alfredLocal?.(q);
     if (local) { history.push({ role: "user", text: q }, { role: "model", text: local }); return say(local, true); }
@@ -246,6 +257,32 @@
     } catch (e) {
       say(/GEMINI_API_KEY/.test(e.message) ? "Il me manque ma clé Gemini dans le relais." : "Oups, je n'arrive pas à répondre pour l'instant.");
     }
+  }
+
+  // ---------- Apprendre une voix : 4 phrases répétées ----------
+  let enrolling = false;
+  async function enroll(q) { enrolling = true; try { await enrollRun(q); } finally { enrolling = false; } }
+  async function enrollRun(q) {
+    if (!window.VoiceId) return say("Je n'ai pas mon module de voix.", false);
+    const name = /alexandrine/i.test(q) ? "Alexandrine" : /\b(luka|lucas)\b/i.test(q) ? "Luka" : speaker || "Luka";
+    await say(`D'accord ${name}. Je prépare mon oreille, la première fois ça peut prendre une minute.`, false, true);
+    try { await window.VoiceId.load(); } catch { return say("Je n'arrive pas à charger mon oreille. Vérifie le Wi-Fi et redemande-moi.", false); }
+    const PHRASES = ["Bonjour Alfred, quel temps fait-il aujourd'hui ?", "Mets-moi un peu de musique, s'il te plaît.",
+      "À quelle heure passe le prochain bus ?", "Rappelle-moi d'appeler ma mère demain matin."];
+    let n = 0;
+    for (const [i, ph] of PHRASES.entries()) {
+      if (!open) return;
+      await say(`${i ? "Puis" : "Répète après moi"} : ${ph}`, false, true);
+      if (!open) return;
+      setState("listen"); clearTimeout(closeTimer);
+      const wav = await record(8000, false);
+      if (!open) return;
+      if (!wav) { await say("Je n'ai rien entendu, on passe à la suivante.", false, true); continue; }
+      setState("think");
+      try { n = await window.VoiceId.add(name, lastPcm); } catch {}
+    }
+    rounds = 0;
+    say(n >= 2 ? `C'est bon ${name}, je reconnais ta voix maintenant.` : "Je n'ai pas assez de phrases, on réessaiera.", false);
   }
 
   // ---------- Actions sur le téléphone demandées par Gemini ----------
@@ -366,7 +403,7 @@
   const barge = { armed: false };
   function bargeStart() { if (!barge.armed) Object.assign(barge, { armed: true, t0: Date.now(), cap: 0, hot: 0 }); }
   function bargeFeed(rms) {
-    if (!barge.armed || localStorage.getItem("alfred-barge") === "off") return;
+    if (!barge.armed || enrolling || localStorage.getItem("alfred-barge") === "off") return;
     if (Date.now() - barge.t0 < 900) { barge.cap = Math.max(barge.cap, rms); return; } // niveau de sa propre voix
     const k = +(localStorage.getItem("alfred-barge-k") || 2.2), thr = Math.max(0.04, barge.cap * k);
     if (rms > thr) { if (++barge.hot >= 4) interrupt(rms, thr); }
