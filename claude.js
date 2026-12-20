@@ -86,17 +86,18 @@
   function wink() { const e = face.querySelector(".c-eye.r"); e.classList.add("wink"); setTimeout(() => e.classList.remove("wink"), 380); }
   // Regard : petits sauts rapides (saccades) ; de grands coups d'œil d'un bord à l'autre de l'écran quand il écoute
   let gx = 0, gy = 0;
-  function look(x, y) { gx = x; gy = y; face.style.setProperty("--gx", x.toFixed(2)); face.style.setProperty("--gy", y.toFixed(2)); }
+  function look(x, y) { x = Math.max(-1, Math.min(1, x)); y = Math.max(-0.8, Math.min(0.8, y)); gx = x; gy = y; face.style.setProperty("--gx", x.toFixed(2)); face.style.setProperty("--gy", y.toFixed(2)); }
   (function gaze() {
     let wait = 800 + Math.random() * 1800;
     if (open) {
       const s = ui.dataset.state, r = Math.random();
-      if (s === "think") { look(0.45 + Math.random() * 0.15, -0.45); wait = 1500; }                       // il cherche, en haut à droite
+      const anywhere = () => look(Math.random() * 2 - 1, Math.random() * 1.6 - 0.8);
+      if (s === "think") { look(0.5 + Math.random() * 0.3, -0.6); wait = 1500; }                        // il cherche, en haut à droite
       else if (s === "listen") {
-        if (r < 0.25) { look((Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 0.4), Math.random() * 0.6 - 0.3); wait = 700 + Math.random() * 900; } // grand coup d'œil sur le côté
-        else if (r < 0.7) look(0, 0);                                                                     // il te regarde
-        else look(Math.random() * 0.5 - 0.25, Math.random() * 0.3 - 0.15);                                // petit mouvement
-      } else if (s === "speak") { look(r < 0.75 ? Math.random() * 0.3 - 0.15 : (Math.random() < 0.5 ? -0.55 : 0.55), Math.random() * 0.2 - 0.1); wait = 900 + Math.random() * 1500; }
+        if (r < 0.5) { anywhere(); wait = 900 + Math.random() * 1400; }                                   // il se promène sur l'écran
+        else if (r < 0.8) look(gx * 0.3, gy * 0.3);                                                       // revient un peu vers toi
+        else look(gx + Math.random() * 0.4 - 0.2, gy + Math.random() * 0.3 - 0.15);                        // petit mouvement sur place
+      } else if (s === "speak") { if (r < 0.55) anywhere(); else look(Math.random() * 0.6 - 0.3, Math.random() * 0.4 - 0.2); wait = 1100 + Math.random() * 1600; }
       else look(0, 0);
       if (Math.random() < 0.15 && s !== "think") blink(); // les yeux clignent souvent en changeant de direction
     }

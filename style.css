@@ -399,36 +399,39 @@ body.claude-on #claude { display: flex; animation: c-in .3s ease-out; }
    --tilt : paupière du haut inclinée (positif = coin extérieur qui tombe → triste ; négatif → fâché) ;
    --sl/--sr : taille de chaque œil ; --col : couleur */
 .c-face { --gx: 0; --gy: 0; --rot: 0deg; --lt: 0%; --lb: 0%; --tilt: 0deg; --sl: 1; --sr: 1; --col: #6fe3ff;
-  display: flex; gap: 16vh;
-  transform: translate(calc(var(--gx) * 26vw), calc(var(--gy) * 13vh)) rotate(var(--rot));
-  transition: transform .22s cubic-bezier(.2,.9,.3,1.15); }
-.c-eye { position: relative; width: 31vh; height: 64vh; border-radius: 14vh; overflow: hidden; background: var(--col);
-  box-shadow: 0 0 5vh color-mix(in srgb, var(--col) 55%, transparent);
+  display: flex; gap: 46px;
+  /* les yeux (taille d'origine) se promènent sur tout l'écran */
+  transform: translate(calc(var(--gx) * 36vw), calc(var(--gy) * 30vh)) rotate(var(--rot));
+  transition: transform .45s cubic-bezier(.25,.9,.3,1.1); }
+.c-eye { position: relative; width: 64px; height: 110px; border-radius: 34px; overflow: hidden; background: var(--col);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--col) 65%, transparent), 0 0 70px color-mix(in srgb, var(--col) 25%, transparent);
   transform: scale(var(--s, 1)); transition: transform .25s cubic-bezier(.3,1.5,.5,1), background .4s, height .12s; }
 .c-eye.l { --s: var(--sl); } .c-eye.r { --s: var(--sr); }
 .c-eye i { position: absolute; left: -25%; width: 150%; background: #000; transition: height .16s ease, transform .3s ease, border-radius .3s; }
 .c-eye .lt { top: 0; height: var(--lt); transform-origin: 50% 100%; }
 .c-eye.l .lt { transform: rotate(calc(-1 * var(--tilt))); } .c-eye.r .lt { transform: rotate(var(--tilt)); }
 .c-eye .lb { bottom: 0; height: var(--lb); border-radius: 50% 50% 0 0 / 80% 80% 0 0; }
-/* clignement : les paupières se rejoignent */
-.c-face.blink .c-eye i, .c-face .c-eye.wink i { height: 52% !important; transition-duration: .07s; }
+/* clignement : l'œil devient un petit trait (comme avant) */
+.c-face.blink .c-eye, .c-face .c-eye.wink { height: 7px !important; transition-duration: .07s; }
+.c-face.blink .c-eye i, .c-face .c-eye.wink i { height: 0 !important; }
 /* parole : les yeux rebondissent un peu avec la voix */
-.c-face.talk .c-eye { transform: scale(var(--s, 1)) translateY(-1.5vh) scaleY(.95); transition-duration: .08s; }
+.c-face.talk .c-eye { transform: scale(var(--s, 1)) translateY(-5px) scaleY(.92); transition-duration: .08s; }
 .c-face.hear .c-eye { transform: scale(calc(var(--s, 1) * 1.05)); }
 /* écoute : légère respiration */
 #claude[data-state="listen"] .c-eye { animation: c-breathe 2.6s ease-in-out infinite; }
-@keyframes c-breathe { 50% { height: 66vh; } }
+@keyframes c-breathe { 50% { height: 116px; } }
 #claude[data-state="wake"] .c-eye { animation: c-open .45s cubic-bezier(.3,1.6,.5,1); }
-@keyframes c-open { from { height: 2vh; } to { height: 64vh; } }
+@keyframes c-open { from { height: 6px; } to { height: 110px; } }
 /* fermeture : il ferme les yeux avant de laisser la place au tableau */
-#claude.closing .c-eye i { height: 52% !important; transition-duration: .25s; }
+#claude.closing .c-eye { height: 7px !important; transition-duration: .25s; }
+#claude.closing .c-eye i { height: 0 !important; }
 #claude.closing { animation: c-out .35s ease-in .15s forwards; }
 @keyframes c-out { to { opacity: 0; } }
-.c-dots { display: none; gap: 1.6vh; position: absolute; bottom: 9vh; }
+.c-dots { display: none; gap: 8px; position: absolute; bottom: 9vh; }
 #claude[data-state="think"] .c-dots { display: flex; }
-.c-dots i { width: 1.8vh; height: 1.8vh; border-radius: 50%; background: #a9b6ff; animation: c-dot 1s ease-in-out infinite; }
+.c-dots i { width: 9px; height: 9px; border-radius: 50%; background: #a9b6ff; animation: c-dot 1s ease-in-out infinite; }
 .c-dots i:nth-child(2) { animation-delay: .15s; } .c-dots i:nth-child(3) { animation-delay: .3s; }
-@keyframes c-dot { 50% { transform: translateY(-1.5vh); opacity: .5; } }
+@keyframes c-dot { 50% { transform: translateY(-8px); opacity: .5; } }
 .c-text { max-width: 80%; min-height: 1.4em; text-align: center; color: #c9d3e6; font-size: 18px; line-height: 1.35; }
 
 /* ---------- Minuteurs (au-dessus du tableau et de l'écran de nuit, sous Alfred) ---------- */
