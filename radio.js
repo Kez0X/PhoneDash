@@ -113,6 +113,7 @@
   // ---------- Commandes vocales (appelé par Alfred avant Gemini) ----------
   window.radioLocal = async (q) => {
     const t = q.toLowerCase();
+    if (/\b(pc|ordi|ordinateur|fixe|portable|[ée]cran|vid[ée]o|film)\b/.test(t)) return null; // pour les ordinateurs : Alfred s'en charge
     if (/(coupe|arr[eê]te|stoppe|stop|[ée]tein|enl[eè]ve).*(musique|radio|son\b|fip)|^(stop|arr[eê]te)[ .!]*$/.test(t)) {
       if (!current) return /musique|radio/.test(t) ? "Il n'y a pas de musique en cours." : null;
       stop(); return "OK, j'arrête la musique.";

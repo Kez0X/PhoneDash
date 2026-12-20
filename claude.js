@@ -360,6 +360,21 @@
   }
 
   // ---------- Actions sur le téléphone demandées par Gemini ----------
+  // Ordinateurs de la maison : commandes via le relais → canal ntfy secret → programme alfred-pc sur l'ordi
+  const PCS = { fixe: { mac: "a8:6d:aa:52:7a:42", nom: "le PC fixe" }, portable: { mac: "ba:b5:82:a8:b4:74", nom: "le portable" } };
+  async function pcCmd(a) {
+    const topic = localStorage.getItem("pc-topic");
+    if (!topic) return "Les ordinateurs ne sont pas encore reliés à moi.";
+    const cible = a.cible === "portable" ? "portable" : "fixe", pc = PCS[cible], Nom = pc.nom[0].toUpperCase() + pc.nom.slice(1);
+    const cmd = a.type === "video_ordi" ? "video" : a.commande || "";
+    const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", mac: pc.mac }).catch((e) => ({ error: e.message }));
+    if (d.error) return /aucune vid/.test(d.error) ? "Je n'ai trouvé aucune vidéo pour ça." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
+    const o = d.ok;
+    if (cmd === "video") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller : « ${o.title} » partira s'il se réveille dans la minute.` : `Je mets « ${o.title} » sur ${pc.nom}.`;
+    if (cmd === "allumer") return o.online ? `${Nom} est déjà allumé.` : o.wol ? `J'ai envoyé le signal de réveil à ${pc.nom}. S'il ne s'allume pas, il faudra le faire à la main.` : `Je n'ai pas pu envoyer le signal de réveil à ${pc.nom}.`;
+    if (o.online === false) return `${Nom} a l'air éteint.`;
+    return { pause: "Pause.", lecture: "C'est reparti.", plus_fort: `Je monte le son sur ${pc.nom}.`, moins_fort: `Je baisse le son sur ${pc.nom}.`, fermer: "Je ferme la vidéo." }[cmd] || "C'est fait.";
+  }
   async function doLocal(a) {
     window.__doomLog = { local: a };
     const lvl = a.niveau != null ? `volume à ${a.niveau} %` : a.sens === "normal" ? "remets le volume normal" : a.sens === "moins" ? "moins fort" : "plus fort";
@@ -376,6 +391,7 @@
       case "radio_stop": return (await window.radioLocal("arrête la musique")) || "Il n'y a pas de musique.";
       case "volume_radio": return window.radioPlaying() ? window.radioLocal(lvl.replace("volume", "volume radio")) : "Il n'y a pas de musique en cours.";
       case "volume_voix": return voiceVolume("parle " + lvl);
+      case "video_ordi": case "ordi": return pcCmd(a);
     }
     return "";
   }

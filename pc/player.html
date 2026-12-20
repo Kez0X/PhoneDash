@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Alfred — vidéo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #p { position: fixed; inset: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="p"></div>
+<script>
+  // Lecteur plein écran ouvert par alfred-pc sur les ordinateurs de la maison.
+  // Si la vidéo refuse d'être intégrée (erreurs 101/150), on bascule sur la page YouTube normale.
+  const id = new URLSearchParams(location.search).get("v") || "";
+  const watch = () => location.replace("https://www.youtube.com/watch?v=" + id);
+  if (!/^[\w-]{11}$/.test(id)) document.body.textContent = "Vidéo invalide.";
+  else {
+    window.onYouTubeIframeAPIReady = () => new YT.Player("p", {
+      videoId: id,
+      playerVars: { autoplay: 1, rel: 0, playsinline: 1, fs: 1 },
+      events: {
+        onReady: (e) => { e.target.playVideo(); document.title = e.target.getVideoData().title || document.title; },
+        onError: (e) => { if ([2, 100, 101, 150, 153].includes(e.data)) watch(); },
+      },
+    });
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = watch;
+    document.head.append(s);
+  }
+  // Espace = pause / lecture (au cas où on est devant)
+  addEventListener("keydown", (e) => {
+    const p = window.YT?.get?.("p");
+    if (e.code === "Space" && p?.getPlayerState) { e.preventDefault(); p.getPlayerState() === 1 ? p.pauseVideo() : p.playVideo(); }
+  });
+</script>
+</body>
+</html>

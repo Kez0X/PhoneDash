@@ -145,6 +145,11 @@ async function ensureFbx(force = false) {
   })().finally(() => { fbxLogin = null; });
   await fbxLogin;
 }
+async function fbxPost(path: string, body: unknown) {
+  await ensureFbx();
+  const go = () => fbx(path, { method: "POST", body: JSON.stringify(body) }, fbxSession);
+  try { return await go(); } catch { await ensureFbx(true); return go(); }
+}
 // Appel avec session ; reconnexion une fois si la session a expiré
 async function fbxAuth(path: string) {
   await ensureFbx();
@@ -261,9 +266,11 @@ async function webSearch(q: string) {
 
 const PAGE_DECL = { name: "aller_page", description: "Afficher une page du tableau de bord (quand on te demande de montrer, mettre, retourner sur une page ou un sujet).", parameters: { type: "OBJECT", properties: { page: { type: "STRING", enum: ["Accueil", "Trafic", "Agenda", "Maison", "Réseau", "Repas"], description: "Accueil = heure, météo, tenue ; Trafic = TCL ; Agenda = rendez-vous ; Maison = Freebox, Fire TV ; Réseau = Wi-Fi, appareils ; Repas = ce soir, menu de la semaine" } }, required: ["page"] } };
 
-const PHONE_DECL = { name: "action_telephone", description: "Agir sur le téléphone du tableau de bord : minuteur, alarme ou rappel sonore à une heure précise (ex. « 15 min avant le prochain bus » : calcule l'heure à partir des passages du bus fournis), radio ou musique YouTube (lancer, arrêter, volume — radio_stop arrête aussi YouTube), volume de ta voix, annuler les minuteurs.", parameters: { type: "OBJECT", properties: {
-  type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "youtube", "radio_stop", "volume_radio", "volume_voix"] },
-  recherche: { type: "STRING", description: "youtube : ce qu'il faut chercher (artiste, titre, album, ambiance précise : « Daft Punk Around the World », « playlist jazz manouche »). radio = un style général (jazz, rock…) ; youtube = un artiste, un morceau, un album ou une demande précise." },
+const PHONE_DECL = { name: "action_telephone", description: "Agir sur le téléphone du tableau de bord : minuteur, alarme ou rappel sonore à une heure précise (ex. « 15 min avant le prochain bus » : calcule l'heure à partir des passages du bus fournis), radio ou musique YouTube (lancer, arrêter, volume — radio_stop arrête aussi YouTube), volume de ta voix, annuler les minuteurs ; et les ordinateurs de la maison : video_ordi lance une vidéo YouTube en plein écran sur un ordinateur, ordi le pilote (pause, lecture, son, fermer la vidéo, allumer).", parameters: { type: "OBJECT", properties: {
+  type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "youtube", "radio_stop", "volume_radio", "volume_voix", "video_ordi", "ordi"] },
+  cible: { type: "STRING", enum: ["fixe", "portable"], description: "video_ordi/ordi : fixe = le PC fixe (Windows, juste au-dessus du tableau de bord : « le PC », « l'ordi », « l'écran du dessus », « le fixe ») ; portable = l'ordinateur portable de Luka. Par défaut : fixe." },
+  commande: { type: "STRING", enum: ["pause", "lecture", "plus_fort", "moins_fort", "fermer", "allumer"], description: "ordi : ce qu'il faut faire sur l'ordinateur" },
+  recherche: { type: "STRING", description: "video_ordi : la vidéo à chercher sur YouTube (« bande-annonce Dune 2 », « dernier épisode de Popcorn »). youtube : ce qu'il faut chercher (artiste, titre, album, ambiance précise : « Daft Punk Around the World », « playlist jazz manouche »). radio = un style général (jazz, rock…) ; youtube = un artiste, un morceau, un album ou une demande précise." },
   secondes: { type: "INTEGER", description: "minuteur : durée en secondes" },
   heure: { type: "STRING", description: "alarme : HH:MM, heure de Paris (aujourd'hui, ou demain si l'heure est passée)" },
   libelle: { type: "STRING", description: "minuteur/alarme : ce qu'il faut rappeler, très court (ex. « partir pour le bus »)" },
@@ -370,7 +377,7 @@ Informations du tableau de bord : ${ctx}${await news(question)}
 Nous sommes le ${fmt(parisNow() + ":00+01:00")} (heure de Paris, ${parisNow()}).
 ${agendaText}
 Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.
-Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Mais SEULEMENT si la dernière phrase le demande explicitement (mets, lance, règle, coupe, enlève…) : une question (« dans combien de temps passe le bus ? », « tu as mis l'alarme ? ») appelle une réponse orale, jamais une action. Ne refais pas une action déjà faite plus tôt dans la conversation.
+Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Mais SEULEMENT si la dernière phrase le demande explicitement (mets, lance, règle, coupe, enlève…) : une question (« dans combien de temps passe le bus ? », « tu as mis l'alarme ? ») appelle une réponse orale, jamais une action. Ne refais pas une action déjà faite plus tôt dans la conversation. Une vidéo, un film, une bande-annonce, ou n'importe quoi « sur le PC / l'ordi / l'écran / le portable » → video_ordi (jamais youtube, qui joue seulement le son sur le téléphone) ; une musique sans ordinateur mentionné → youtube ou radio sur le téléphone.
 Les horaires des prochains bus sont dans les informations du tableau de bord : pour « dans combien de temps », calcule l'écart avec l'heure actuelle.
 C'est une conversation : réponds naturellement, enchaîne sur ce qui vient d'être dit, et pose une question de relance seulement si c'est vraiment utile.
 Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le plus probable ; si vraiment c'est incompréhensible, demande de répéter.`;
@@ -380,8 +387,8 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
   // Un ordre clair pour le téléphone (volume, radio, minuteur, alarme) : Gemini doit passer par l'outil,
   // sinon il lui arrive de répondre « c'est fait » sans rien faire.
   const phoneOrder = /\b(mets|met|remets|monte|baisse|r[eè]gle|coupe|arr[eê]te|[ée]teins|lance|augmente|diminue|enl[eè]ve|retire|annule|programme|change)\b/i.test(question)
-    && /\b(volume|son|musique|radio|fip|jazz|paradise|minuteur|timer|alarme|r[ée]veil|rappel|sonne|fort)\b/i.test(question)
-    && !/\?\s*$/.test(question.replace(/s'il te pla[iî]t\s*\??$/i, "").trim()) || /\b(tu peux|peux-tu|pourrais-tu)\b.*\b(volume|son|musique|radio|minuteur|alarme)\b/i.test(question);
+    && /\b(volume|son|musique|radio|fip|jazz|paradise|minuteur|timer|alarme|r[ée]veil|rappel|sonne|fort|vid[ée]o|pc|ordi|ordinateur|[ée]cran|pause|film)\b/i.test(question)
+    && !/\?\s*$/.test(question.replace(/s'il te pla[iî]t\s*\??$/i, "").trim()) || /\b(tu peux|peux-tu|pourrais-tu)\b.*\b(volume|son|musique|radio|minuteur|alarme|vid[ée]o|pc|ordi|ordinateur)\b/i.test(question);
   for (const { model, think } of tries) {
     for (let step = 0; step < 3; step++) {
       const t0 = Date.now();
@@ -527,6 +534,29 @@ Deno.serve(async (req) => {
     const r = await fetch("https://ntfy.sh/" + topic, { method: "POST", body: String(body.msg ?? "").slice(0, 1000),
       headers: { Title: String(body.title ?? "PhoneDash").normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 120), Tags: String(body.tags ?? "house"), Priority: String(body.priority ?? "default") } }).catch(() => null);
     return json(r?.ok ? { ok: true } : { error: "ntfy " + (r?.status ?? "réseau") }, r?.ok ? 200 : 502);
+  }
+  if (body.action === "pc") { // commandes vers les ordinateurs (canal ntfy secret, écouté par alfred-pc sur chaque ordi)
+    const topic = String(body.topic ?? ""), cible = String(body.cible ?? ""), cmd = String(body.cmd ?? "");
+    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable)$/.test(cible) || !/^(video|pause|lecture|plus_fort|moins_fort|fermer|allumer)$/.test(cmd))
+      return json({ error: "commande invalide" }, 400);
+    const mac = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(String(body.mac ?? "")) ? String(body.mac).toLowerCase() : "";
+    let online: boolean | null = null, wol = false;
+    if (mac) {
+      const hosts = await fbxAuth("/lan/browser/pub/").catch(() => null);
+      const h = (hosts ?? []).find((x: any) => String(x.l2ident?.id ?? "").toLowerCase() === mac);
+      online = h ? !!h.active : null;
+      if ((cmd === "video" || cmd === "allumer") && online !== true)
+        wol = await fbxPost("/lan/wol/pub/", { mac, password: "" }).then(() => true, (e) => { console.log("wol", (e as Error).message); return false; });
+    }
+    if (cmd === "allumer") return json({ ok: { online, wol } });
+    let msg: Record<string, unknown> = { cible, cmd };
+    if (cmd === "video") {
+      const v = (await ytSearch(String(body.q ?? "").slice(0, 200)))[0];
+      if (!v) return json({ error: "aucune vidéo trouvée" }, 404);
+      msg = { ...msg, id: v.id, title: v.title };
+    }
+    const r = await fetch("https://ntfy.sh/" + topic, { method: "POST", body: JSON.stringify(msg) }).catch(() => null);
+    return json(r?.ok ? { ok: { title: msg.title, online, wol } } : { error: "ntfy " + (r?.status ?? "réseau") }, r?.ok ? 200 : 502);
   }
   if (body.action === "yt") return json({ ok: await ytSearch(String(body.q ?? "").slice(0, 200)) });
   if (body.action === "search") return json({ ok: await webSearch(String(body.q ?? "")) });

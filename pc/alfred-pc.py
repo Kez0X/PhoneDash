@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Alfred — agent de l'ordinateur portable (Linux) pour le tableau de bord PhoneDash.
+
+Écoute un canal ntfy secret et ne sait faire QUE ceci :
+  video (ouvre une vidéo YouTube en plein écran), pause / lecture, plus_fort, moins_fort, fermer.
+Rien d'autre n'est exécuté : les messages inconnus sont ignorés.
+Code du canal : ~/.config/phonedash/pc_code. Lancé par le service systemd utilisateur alfred-pc.
+"""
+import json
+import pathlib
+import re
+import subprocess
+import time
+import urllib.request
+
+HOME = pathlib.Path.home()
+TOPIC = "alfred-pc-" + (HOME / ".config/phonedash/pc_code").read_text().strip()
+ME = "portable"
+PROFILE = HOME / ".config/alfred-video"
+PROFILE_RE = f"user-data-dir={PROFILE}"
+
+
+def log(m):
+    print(time.strftime("%d/%m %H:%M:%S"), m, flush=True)
+
+
+def run(*a):
+    return subprocess.run(a, capture_output=True, text=True, timeout=10)
+
+
+def close_video():
+    run("pkill", "-f", PROFILE_RE)
+
+
+def video(vid):
+    if not re.fullmatch(r"[\w-]{11}", vid or ""):
+        return
+    close_video()
+    time.sleep(0.6)
+    subprocess.Popen(
+        ["google-chrome", f"--user-data-dir={PROFILE}", f"--app=https://kez0x.github.io/PhoneDash/pc/player.html?v={vid}",
+         "--start-fullscreen", "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--no-default-browser-check"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def play_pause():
+    # seulement le Chrome de la vidéo (son nom MPRIS contient son numéro de processus)
+    pids = set(run("pgrep", "-f", PROFILE_RE).stdout.split())
+    names = re.findall(r"org\.mpris\.MediaPlayer2\.chrom\w*\.instance(\d+)", run("busctl", "--user", "list", "--no-legend").stdout)
+    for pid in names:
+        if pid in pids:
+            for n in re.findall(rf"org\.mpris\.MediaPlayer2\.chrom\w*\.instance{pid}\b", run("busctl", "--user", "list", "--no-legend").stdout):
+                run("gdbus", "call", "--session", "--dest", n, "--object-path", "/org/mpris/MediaPlayer2",
+                    "--method", "org.mpris.MediaPlayer2.Player.PlayPause")
+
+
+def volume(sign):
+    run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", f"10%{sign}")
+
+
+ACTIONS = {
+    "pause": play_pause, "lecture": play_pause, "fermer": close_video,
+    "plus_fort": lambda: volume("+"), "moins_fort": lambda: volume("-"),
+}
+
+
+def main():
+    since, seen = "90s", set()
+    log(f"démarrage ({ME})")
+    while True:
+        try:
+            with urllib.request.urlopen(f"https://ntfy.sh/{TOPIC}/json?since={since}", timeout=120) as r:
+                for line in r:
+                    e = json.loads(line)
+                    if e.get("event") != "message" or e["id"] in seen:
+                        continue
+                    seen.add(e["id"])
+                    since = e["id"]
+                    if time.time() - e.get("time", 0) > 90:
+                        continue
+                    try:
+                        m = json.loads(e.get("message", ""))
+                    except ValueError:
+                        continue
+                    if m.get("cible") != ME:
+                        continue
+                    log(f"{m.get('cmd')} {m.get('title', '')}")
+                    if m.get("cmd") == "video":
+                        video(m.get("id"))
+                    elif m.get("cmd") in ACTIONS:
+                        ACTIONS[m["cmd"]]()
+        except Exception as ex:  # coupure réseau, veille… on se reconnecte
+            log(f"connexion : {ex}")
+            time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()

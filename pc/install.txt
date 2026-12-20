@@ -1,0 +1,39 @@
+# Installation d'Alfred sur un PC Windows (a lancer dans PowerShell) :
+#   irm https://kez0x.github.io/PhoneDash/pc/install.txt | iex
+# Installe %LOCALAPPDATA%\Alfred\alfred-pc.ps1, le lance au demarrage de la session, et le demarre tout de suite.
+# Relancer la meme commande met a jour le programme.
+
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$dir = Join-Path $env:LOCALAPPDATA 'Alfred'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$cfgFile = Join-Path $dir 'config.txt'
+
+$code = ''
+if (Test-Path $cfgFile) { $code = (Get-Content $cfgFile -Raw | ConvertFrom-StringData).code }
+if ($code -notmatch '^[a-z0-9]{12}$') {
+  $code = (Read-Host 'Code Alfred (12 caracteres)').Trim().ToLower()
+  if ($code -notmatch '^[a-z0-9]{12}$') { Write-Host 'Code invalide : il fait 12 lettres et chiffres.' -ForegroundColor Red; return }
+}
+"code=$code`r`ncible=fixe" | Set-Content -Path $cfgFile -Encoding ASCII
+
+$script = Join-Path $dir 'alfred-pc.ps1'
+Invoke-WebRequest 'https://kez0x.github.io/PhoneDash/pc/alfred-pc.ps1' -OutFile $script -UseBasicParsing
+
+# Lancement automatique a l'ouverture de session
+$lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Alfred.lnk'
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$s.TargetPath = 'powershell.exe'
+$s.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`""
+$s.WindowStyle = 7
+$s.Save()
+
+# Redemarre le programme s'il tournait deja
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+  Where-Object { $_.CommandLine -like '*alfred-pc.ps1*' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`""
+
+Write-Host ''
+Write-Host 'Alfred est installe sur ce PC et tourne en arriere-plan.' -ForegroundColor Green
+Write-Host "Journal : $dir\alfred.log"
