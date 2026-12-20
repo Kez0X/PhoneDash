@@ -283,6 +283,8 @@
     // minuteurs : traités sur le téléphone, sans Gemini
     const local = window.alfredLocal?.(q);
     if (local) { history.push({ role: "user", text: q }, { role: "model", text: local }); return say(local, true); }
+    // merci, compliment : il sourit et fait un clin d'œil
+    if (/\b(merci|bravo|bien jou[ée]|t'es (le meilleur|top|g[ée]nial|trop fort)|tu es (le meilleur|top|g[ée]nial|trop fort)|je t'aime|t'es mignon|beau boulot|excellent|parfait)\b/i.test(q)) { feel("happy", 2500); setTimeout(wink, 300); }
     // surveillance de la maison
     const wl = window.watchLocal?.(q);
     if (wl) { history.push({ role: "user", text: q }, { role: "model", text: wl }); return say(wl, true); }
