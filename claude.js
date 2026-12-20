@@ -365,14 +365,15 @@
   async function pcCmd(a) {
     const topic = localStorage.getItem("pc-topic");
     if (!topic) return "Les ordinateurs ne sont pas encore reliés à moi.";
-    const cible = a.cible === "portable" ? "portable" : "fixe", pc = PCS[cible], Nom = pc.nom[0].toUpperCase() + pc.nom.slice(1);
+    const cible = a.cible === "fixe" ? "fixe" : "portable", pc = PCS[cible], Nom = pc.nom[0].toUpperCase() + pc.nom.slice(1);
     const cmd = a.type === "video_ordi" ? "video" : a.commande || "";
     const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac }).catch((e) => ({ error: e.message }));
     if (d.error) return /aucune vid/.test(d.error) ? "Je n'ai trouvé aucune vidéo pour ça." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     const o = d.ok;
+    if (cmd === "video" && o.online === false && cible === "portable") return `${Nom} n'est pas connecté au Wi-Fi de la maison, je ne peux rien y mettre.`;
     if (cmd === "video") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller : « ${o.title} » partira s'il se réveille dans la minute.` : `Je mets « ${o.title} » sur ${pc.nom}.`;
     if (cmd === "allumer") return o.online ? `${Nom} est déjà allumé.` : o.wol ? `J'ai envoyé le signal de réveil à ${pc.nom}. S'il ne s'allume pas, il faudra le faire à la main.` : `Je n'ai pas pu envoyer le signal de réveil à ${pc.nom}.`;
-    if (o.online === false) return `${Nom} a l'air éteint.`;
+    if (o.online === false) return cible === "portable" ? `${Nom} n'est pas connecté au Wi-Fi de la maison.` : `${Nom} a l'air éteint.`;
     return { pause: "Pause.", lecture: "C'est reparti.", plus_fort: `Je monte le son sur ${pc.nom}.`, moins_fort: `Je baisse le son sur ${pc.nom}.`, couper_son: `Je coupe le son sur ${pc.nom}.`, remettre_son: `Je remets le son sur ${pc.nom}.`, regler_volume: `Je mets le son à ${Math.max(0, Math.min(100, Math.round(+a.niveau || 50)))} % sur ${pc.nom}.`, fermer: "Je ferme la vidéo." }[cmd] || "C'est fait.";
   }
   async function doLocal(a) {

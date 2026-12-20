@@ -17,6 +17,8 @@ HOME = pathlib.Path.home()
 TOPIC = "alfred-pc-" + (HOME / ".config/phonedash/pc_code").read_text().strip()
 ME = "portable"
 PROFILE = HOME / ".config/alfred-video"
+# N'obéit qu'à la maison : Wi-Fi dont le nom est dans ~/.config/phonedash/pc_home_ssid
+HOME_SSID = (HOME / ".config/phonedash/pc_home_ssid").read_text().strip()
 PROFILE_RE = f"user-data-dir={PROFILE}"
 
 
@@ -26,6 +28,14 @@ def log(m):
 
 def run(*a):
     return subprocess.run(a, capture_output=True, text=True, timeout=10)
+
+
+def at_home():
+    try:  # connexions actives (le nom d'une connexion Wi-Fi est celui du réseau)
+        out = run("nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", "--active").stdout
+    except Exception:
+        return False
+    return any(l.rsplit(":", 1) == [HOME_SSID, "802-11-wireless"] for l in out.splitlines())
 
 
 def close_video():
@@ -94,6 +104,9 @@ def main():
                     except ValueError:
                         continue
                     if m.get("cible") != ME:
+                        continue
+                    if not at_home():
+                        log(f"ignoré hors de la maison : {m.get('cmd')}")
                         continue
                     log(f"{m.get('cmd')} {m.get('title', '')}")
                     if m.get("cmd") == "video":
