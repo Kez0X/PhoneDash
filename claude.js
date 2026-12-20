@@ -249,6 +249,7 @@
       window.DASH_BUS?.length ? `Prochains passages du bus 63 à Mont-Louis (à 2 min à pied) : ${window.DASH_BUS.map((b) => { const d = new Date(b.time); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}${b.live ? "" : " (prévu)"}`; }).join(", ")}.` : "",
       window.radioPlaying?.() ? `Radio en cours : ${window.radioState().station}.` : "",
       window.watchContext?.() || "",
+      window.speedContext?.() || "",
       window.alfredTimersText?.() ? `Minuteurs/alarmes en cours : ${window.alfredTimersText()}.` : "",
       window.DASH_BATTERY ? `Batterie de ce téléphone (celui du tableau de bord) : ${window.DASH_BATTERY.pct} %, ${window.DASH_BATTERY.charging ? "branché sur secteur" : "sur batterie"}, ${window.DASH_BATTERY.text}.` : "",
     ].filter(Boolean).join(" ");
@@ -294,6 +295,15 @@
     // volume de la voix d'Alfred
     const vv = voiceVolume(q);
     if (vv) { history.push({ role: "user", text: q }, { role: "model", text: vv }); return say(vv, true); }
+    // test de débit : sur le téléphone, sans Gemini
+    if (/test(e|er)? (de |du )?d[ée]bit|teste (la |le )?(connexion|d[ée]bit|r[ée]seau)|mesure (le |la )?(d[ée]bit|connexion)/.test(q.toLowerCase()) && window.speedTest) {
+      await say("Je lance le test, ça prend une vingtaine de secondes.", false, true);
+      const r = await window.speedTest();
+      const f = (v) => (v == null ? "?" : Math.round(v));
+      const msg = r ? `${f(r.down)} mégabits en téléchargement, ${f(r.up)} en envoi, et ${f(r.ping)} millisecondes de latence. C'est mesuré depuis mon Wi-Fi.` : "Un test est déjà en cours.";
+      history.push({ role: "user", text: q }, { role: "model", text: msg });
+      return say(msg, true);
+    }
     // radio : traitée sur le téléphone, sans Gemini
     const radio = await window.radioLocal?.(q);
     if (radio) {

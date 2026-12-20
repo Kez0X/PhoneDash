@@ -469,3 +469,18 @@ body.night #radio .r-m { color: #3a4256; }
 
 /* Lecteur YouTube : invisible (le son seul compte), mais présent à l'écran pour que le navigateur le laisse jouer */
 #yt-box { position: fixed; left: 0; bottom: 0; width: 200px; height: 113px; opacity: 0.01; pointer-events: none; z-index: -1; }
+
+/* ---------- Page Débit ---------- */
+.page.debit { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: var(--gap); }
+.sp-body { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+.sp-row { display: flex; gap: 18px; align-items: baseline; }
+.sp-big { display: flex; align-items: baseline; gap: 4px; }
+.sp-big b { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sp-row.small .sp-big b { font-size: 18px; }
+.sp-big.down b { color: var(--accent); }
+.sp-big.up b { color: var(--warm); }
+.spark { width: 100%; flex: 1; min-height: 40px; max-height: 110px; }
+.spark-empty { flex: 1; display: flex; align-items: center; }
+.sp-btn { margin-top: auto; background: var(--line); color: var(--text); border: 0; border-radius: 10px; padding: 8px; font: inherit; font-size: 13px; }
+.sp-btn:disabled { opacity: .6; }
+.sp-run { color: var(--accent); font-weight: 500; }

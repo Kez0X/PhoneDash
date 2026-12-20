@@ -90,6 +90,7 @@
 
   function renderBox(r) {
     renderNetwork(r);
+    if (r.ok) window.dispatchEvent(new CustomEvent("dash:box", { detail: r.ok }));
     const el = $("box-body");
     if (r.error) { el.innerHTML = `<span class="small muted">${esc(r.error)}</span>`; return; }
     const b = r.ok;
