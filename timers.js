@@ -94,7 +94,7 @@
       }
     };
     beep();
-    ringing = { ac, iv: setInterval(beep, 1500), stop: setTimeout(stopAlarm, 90 * 1000) };
+    ringing = { ac, iv: setInterval(beep, 1500), stop: setTimeout(stopAlarm, 10 * 1000) }; // petite sonnerie : 10 s max
     document.body.classList.add("timer-ring");
     setTimeout(() => { if (ringing) window.alfredAnnounce?.(x.alarm ? `C'est l'heure${x.label ? " : " + x.label : ""} !` : `Le minuteur${x.label ? " pour " + x.label : ""} est terminé.`); }, 3000);
   }
