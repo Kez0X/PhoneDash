@@ -2,7 +2,7 @@
 """Alfred — agent de l'ordinateur portable (Linux) pour le tableau de bord PhoneDash.
 
 Écoute un canal ntfy secret et ne sait faire QUE ceci :
-  video (ouvre une vidéo YouTube en plein écran), pause / lecture, plus_fort, moins_fort, fermer.
+  video (ouvre une vidéo YouTube en plein écran), pause / lecture, son (plus/moins fort, couper, remettre, niveau), fermer.
 Rien d'autre n'est exécuté : les messages inconnus sont ignorés.
 Code du canal : ~/.config/phonedash/pc_code. Lancé par le service systemd utilisateur alfred-pc.
 """
@@ -54,13 +54,24 @@ def play_pause():
                     "--method", "org.mpris.MediaPlayer2.Player.PlayPause")
 
 
+SINK = "@DEFAULT_AUDIO_SINK@"
+
+
 def volume(sign):
-    run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", f"10%{sign}")
+    run("wpctl", "set-mute", SINK, "0")
+    run("wpctl", "set-volume", "-l", "1.0", SINK, f"10%{sign}")
+
+
+def set_volume(niveau):
+    run("wpctl", "set-mute", SINK, "0")
+    run("wpctl", "set-volume", SINK, f"{max(0, min(100, int(niveau or 50))) / 100:.2f}")
 
 
 ACTIONS = {
     "pause": play_pause, "lecture": play_pause, "fermer": close_video,
     "plus_fort": lambda: volume("+"), "moins_fort": lambda: volume("-"),
+    "couper_son": lambda: run("wpctl", "set-mute", SINK, "1"),
+    "remettre_son": lambda: run("wpctl", "set-mute", SINK, "0"),
 }
 
 
@@ -87,6 +98,8 @@ def main():
                     log(f"{m.get('cmd')} {m.get('title', '')}")
                     if m.get("cmd") == "video":
                         video(m.get("id"))
+                    elif m.get("cmd") == "regler_volume":
+                        set_volume(m.get("niveau"))
                     elif m.get("cmd") in ACTIONS:
                         ACTIONS[m["cmd"]]()
         except Exception as ex:  # coupure réseau, veille… on se reconnecte

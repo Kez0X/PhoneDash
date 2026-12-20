@@ -269,7 +269,7 @@ const PAGE_DECL = { name: "aller_page", description: "Afficher une page du table
 const PHONE_DECL = { name: "action_telephone", description: "Agir sur le téléphone du tableau de bord : minuteur, alarme ou rappel sonore à une heure précise (ex. « 15 min avant le prochain bus » : calcule l'heure à partir des passages du bus fournis), radio ou musique YouTube (lancer, arrêter, volume — radio_stop arrête aussi YouTube), volume de ta voix, annuler les minuteurs ; et les ordinateurs de la maison : video_ordi lance une vidéo YouTube en plein écran sur un ordinateur, ordi le pilote (pause, lecture, son, fermer la vidéo, allumer).", parameters: { type: "OBJECT", properties: {
   type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "youtube", "radio_stop", "volume_radio", "volume_voix", "video_ordi", "ordi"] },
   cible: { type: "STRING", enum: ["fixe", "portable"], description: "video_ordi/ordi : fixe = le PC fixe (Windows, juste au-dessus du tableau de bord : « le PC », « l'ordi », « l'écran du dessus », « le fixe ») ; portable = l'ordinateur portable de Luka. Par défaut : fixe." },
-  commande: { type: "STRING", enum: ["pause", "lecture", "plus_fort", "moins_fort", "fermer", "allumer"], description: "ordi : ce qu'il faut faire sur l'ordinateur" },
+  commande: { type: "STRING", enum: ["pause", "lecture", "plus_fort", "moins_fort", "couper_son", "remettre_son", "regler_volume", "fermer", "allumer"], description: "ordi : ce qu'il faut faire sur l'ordinateur. couper_son = muet ; remettre_son = enlever le muet (« démute », « découpe le son », « remets le son ») ; regler_volume = mettre le son à un niveau précis (champ niveau en % : « à la moitié » = 50) ; fermer = fermer la vidéo." },
   recherche: { type: "STRING", description: "video_ordi : la vidéo à chercher sur YouTube (« bande-annonce Dune 2 », « dernier épisode de Popcorn »). youtube : ce qu'il faut chercher (artiste, titre, album, ambiance précise : « Daft Punk Around the World », « playlist jazz manouche »). radio = un style général (jazz, rock…) ; youtube = un artiste, un morceau, un album ou une demande précise." },
   secondes: { type: "INTEGER", description: "minuteur : durée en secondes" },
   heure: { type: "STRING", description: "alarme : HH:MM, heure de Paris (aujourd'hui, ou demain si l'heure est passée)" },
@@ -377,7 +377,7 @@ Informations du tableau de bord : ${ctx}${await news(question)}
 Nous sommes le ${fmt(parisNow() + ":00+01:00")} (heure de Paris, ${parisNow()}).
 ${agendaText}
 Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.
-Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Mais SEULEMENT si la dernière phrase le demande explicitement (mets, lance, règle, coupe, enlève…) : une question (« dans combien de temps passe le bus ? », « tu as mis l'alarme ? ») appelle une réponse orale, jamais une action. Ne refais pas une action déjà faite plus tôt dans la conversation. Une vidéo, un film, une bande-annonce, ou n'importe quoi « sur le PC / l'ordi / l'écran / le portable » → video_ordi (jamais youtube, qui joue seulement le son sur le téléphone) ; une musique sans ordinateur mentionné → youtube ou radio sur le téléphone.
+Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Mais SEULEMENT si la dernière phrase le demande explicitement (mets, lance, règle, coupe, enlève…) : une question (« dans combien de temps passe le bus ? », « tu as mis l'alarme ? ») appelle une réponse orale, jamais une action. Ne refais pas une action déjà faite plus tôt dans la conversation. Une vidéo, un film, une bande-annonce, ou n'importe quoi « sur le PC / l'ordi / l'écran / le portable » → video_ordi (jamais youtube, qui joue seulement le son sur le téléphone) ; une musique sans ordinateur mentionné → youtube ou radio sur le téléphone. Après une vidéo lancée sur un ordinateur, la suite de la conversation (« le son », « coupe », « pause », « monte », « à la moitié »…) concerne CET ordinateur (type ordi, même cible), pas le téléphone.
 Les horaires des prochains bus sont dans les informations du tableau de bord : pour « dans combien de temps », calcule l'écart avec l'heure actuelle.
 C'est une conversation : réponds naturellement, enchaîne sur ce qui vient d'être dit, et pose une question de relance seulement si c'est vraiment utile.
 Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le plus probable ; si vraiment c'est incompréhensible, demande de répéter.`;
@@ -537,7 +537,7 @@ Deno.serve(async (req) => {
   }
   if (body.action === "pc") { // commandes vers les ordinateurs (canal ntfy secret, écouté par alfred-pc sur chaque ordi)
     const topic = String(body.topic ?? ""), cible = String(body.cible ?? ""), cmd = String(body.cmd ?? "");
-    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable)$/.test(cible) || !/^(video|pause|lecture|plus_fort|moins_fort|fermer|allumer)$/.test(cmd))
+    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable)$/.test(cible) || !/^(video|pause|lecture|plus_fort|moins_fort|couper_son|remettre_son|regler_volume|fermer|allumer)$/.test(cmd))
       return json({ error: "commande invalide" }, 400);
     const mac = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(String(body.mac ?? "")) ? String(body.mac).toLowerCase() : "";
     let online: boolean | null = null, wol = false;
@@ -550,6 +550,7 @@ Deno.serve(async (req) => {
     }
     if (cmd === "allumer") return json({ ok: { online, wol } });
     let msg: Record<string, unknown> = { cible, cmd };
+    if (cmd === "regler_volume") msg.niveau = Math.max(0, Math.min(100, Math.round(Number(body.niveau) || 50)));
     if (cmd === "video") {
       const v = (await ytSearch(String(body.q ?? "").slice(0, 200)))[0];
       if (!v) return json({ error: "aucune vidéo trouvée" }, 404);
