@@ -59,12 +59,27 @@
 
   // ---------- Écoute de la question : même micro amplifié que le mot de réveil, puis transcription Gemini ----------
   let rec = null; // enregistrement en cours : { chunks, resolve }
-  function record(waitMs, short) { // short : on attend une réponse brève (« oui », « non »)
+  // pre : son déjà capté juste avant (la phrase dite d'une traite après « Alfred », ou une interruption)
+  function record(waitMs, short, pre) { // short : on attend une réponse brève (« oui », « non »)
     return new Promise((resolve) => {
       if (!wake) return resolve(null);
-      rec = { endSilence: short ? 1200 : 2200, minStart: short ? 1 : 3, minVoice: short ? 2 : 5, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
+      rec = { endSilence: short ? 1200 : 1800, minStart: short ? 1 : 2, minVoice: short ? 2 : 4, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
+      if (pre?.length) { // on garde ce son et on considère que la personne parle déjà
+        rec.chunks = pre.map((c) => c.data); rec.calib = [0, 0, 0]; rec.floor = Math.min(noiseFloor(), 0.02);
+        rec.started = true; rec.loudN = Math.max(rec.minVoice, pre.filter((c) => c.rms > Math.max(rec.floor * 2.5, 0.025)).length);
+      }
     });
   }
+  // Mémoire tournante des ~2 dernières secondes de micro (pour ne rien perdre du début des phrases)
+  const ring = []; let ringN = 0;
+  function ringPush(data) {
+    ringN++;
+    let sum = 0; for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    const rms = Math.sqrt(sum / data.length);
+    ring.push({ data: new Float32Array(data), rms }); if (ring.length > 24) ring.shift();
+    return rms;
+  }
+  const noiseFloor = () => Math.max(0.003, Math.min(...ring.slice(-24).map((c) => c.rms).sort((a, b) => a - b).slice(0, 4)));
   // appelé pour chaque bloc audio (~85 ms) depuis le traitement du micro
   function recFeed(data, rate) {
     const R = rec; if (!R) return;
@@ -73,7 +88,7 @@
     if (R.calib.length < 3) { R.calib.push(rms); R.chunks.push(new Float32Array(data)); return; } // ~250 ms de bruit de fond
     R.floor ??= Math.max(Math.min(...R.calib), 0.003);
     // démarrage : seuil haut (éviter le bruit) ; une fois lancé : seuil plus bas pour ne pas couper sur une hésitation
-    const loud = R.started ? rms > Math.max(R.floor * 2, 0.03) : rms > Math.max(R.floor * 3.5, 0.06);
+    const loud = R.started ? rms > Math.max(R.floor * 1.8, 0.018) : rms > Math.max(R.floor * 3, 0.035);
     R.chunks.push(new Float32Array(data)); R.total += dt;
     if (loud) R.loudN = (R.loudN || 0) + 1;
     if (loud && R.loudN >= R.minStart) { R.started = true; R.silent = 0; face.classList.add("hear"); setTimeout(() => face.classList.remove("hear"), 120); }
@@ -85,8 +100,16 @@
   function toWav(chunks, rate) { // 16 kHz mono, 16 bits
     const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
     let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
-    const f = rate / 16000, len = Math.floor(n / f), pcm = new Int16Array(len);
-    for (let i = 0; i < len; i++) { const v = all[Math.floor(i * f)]; pcm[i] = Math.max(-1, Math.min(1, v)) * 32767; }
+    // 16 kHz : moyenne sur chaque pas (filtre anti-repliement simple), puis volume normalisé
+    const f = rate / 16000, len = Math.floor(n / f), out = new Float32Array(len);
+    let peak = 0;
+    for (let i = 0; i < len; i++) {
+      const a = Math.floor(i * f), b = Math.max(a + 1, Math.floor((i + 1) * f));
+      let m = 0; for (let k = a; k < b && k < n; k++) m += all[k];
+      out[i] = m / (b - a); peak = Math.max(peak, Math.abs(out[i]));
+    }
+    const g = peak > 0.001 ? Math.min(8, 0.9 / peak) : 1, pcm = new Int16Array(len);
+    for (let i = 0; i < len; i++) pcm[i] = Math.max(-1, Math.min(1, out[i] * g)) * 32767;
     const buf = new ArrayBuffer(44 + pcm.length * 2), dv = new DataView(buf), w = (p, t) => [...t].forEach((c, k) => dv.setUint8(p + k, c.charCodeAt(0)));
     w(0, "RIFF"); dv.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVEfmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
     dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, pcm.length * 2, true);
@@ -116,24 +139,25 @@
     if (home.length === 1) return /alexandrine/i.test(home[0]) ? "Alexandrine" : "Luka";
     return "";
   }
-  async function listen(followUp) {
-    if (followUp && ++rounds > 3) return hide();
+  async function listen(followUp, pre) {
+    if (followUp && ++rounds > 10) return hide();
     if (!followUp) rounds = 0;
     setState("listen");
-    const wav = await record(followUp ? 5000 : 6000, !!pending);
+    const wav = await record(followUp ? 7000 : 6000, !!pending && !pre, pre);
     if (!open) return;
     if (!wav) { followUp ? hide() : (closeTimer = setTimeout(hide, 800)); return; }
     setState("think");
     let q = "";
     try {
       const d = await post({ action: "stt", audio: wav });
-      q = (d.ok?.text ?? "").trim();
+      q = (d.ok?.text ?? "").trim().replace(/^\s*(eh |hey |ok |dis )?alfred[\s,.!?]*/i, "").trim();
       speaker = whoSpeaks(d.ok?.voice);
     } catch {}
     window.__lastQuestion = q;
     try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + " · " + (q || "(rien compris)")); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
     if (!open) return;
-    if (!q) return followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
+    if (pre && q && isEcho(q)) { (window.__bargeLog ??= []).push("écho ignoré : " + q); return listen(true); } // c'était sa propre voix
+    if (!q) return pre ? listen(true) : followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
     think(q);
   }
 
@@ -144,6 +168,7 @@
     window.__speaker = speaker;
     return [
       speaker ? `C'est ${speaker} qui te parle.` : "On ne sait pas qui parle.",
+      cutOff ? "La personne t'a coupé la parole pendant ta réponse précédente : réponds à ce qu'elle vient de dire, sans reprendre ta réponse." : "",
       window.DASH_PAGES ? `Pages du tableau de bord : ${window.DASH_PAGES.join(", ")} (page affichée : ${window.dashCurrent?.()}).` : "",
       `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
       `Météo : ${t("#w-temp")} ${t("#w-label")}, ${t("#w-extra")}. Prochains jours : ${t("#w-days")}.`,
@@ -184,6 +209,9 @@
     // minuteurs : traités sur le téléphone, sans Gemini
     const local = window.alfredLocal?.(q);
     if (local) { history.push({ role: "user", text: q }, { role: "model", text: local }); return say(local, false); }
+    // volume de la voix d'Alfred
+    const vv = voiceVolume(q);
+    if (vv) { history.push({ role: "user", text: q }, { role: "model", text: vv }); return say(vv, true); }
     // radio : traitée sur le téléphone, sans Gemini
     const radio = await window.radioLocal?.(q);
     if (radio) { await say(radio, false, true); if (open) closeTimer = setTimeout(hide, 600); return; }
@@ -210,7 +238,24 @@
   }
 
   // ---------- Réponse à voix haute : voix Gemini « Charon », sinon voix Android ----------
-  let actx = null, speakId = 0;
+  let actx = null, speakId = 0, curSrc = null, lastSaid = "", cutOff = false;
+  const voiceVol = () => +(localStorage.getItem("alfred-voice-vol") || 1);
+  function voiceVolume(q) {
+    const t = q.toLowerCase();
+    const aboutVoice = /parle|ta voix|tu parles|chuchote/.test(t) || (!window.radioPlaying?.() && /plus fort|moins fort|trop fort|volume|monte le son|baisse le son|on n'entend rien|j'entends pas/.test(t));
+    if (!aboutVoice) return null;
+    let v = voiceVol();
+    const n = /volume|%|pour ?cent/.test(t) && t.match(/(\d{1,3})\s*(%|pour ?cent)?/);
+    if (n) v = n[2] || +n[1] > 10 ? +n[1] / 100 : +n[1] / 10;
+    else if (/normal|d'habitude|par d[ée]faut/.test(t)) v = 1;
+    else if (/chuchote|tout bas|tr[eè]s doucement/.test(t)) v = 0.35;
+    else if (/plus fort|monte|augmente|on n'entend rien|j'entends pas/.test(t)) v += /beaucoup|bien plus/.test(t) ? 0.4 : 0.2;
+    else if (/moins fort|baisse|diminue|trop fort|doucement|plus bas/.test(t)) v -= /beaucoup|bien moins/.test(t) ? 0.4 : 0.2;
+    else return null;
+    v = Math.round(Math.min(1.8, Math.max(0.25, v)) * 100) / 100;
+    localStorage.setItem("alfred-voice-vol", v);
+    return v >= 1.8 ? "Je ne peux pas parler plus fort." : v <= 0.25 ? "Je suis au plus bas." : "Comme ça, c'est mieux ?";
+  }
   const audio = () => (actx ??= new AudioContext());
   async function ttsBuf(t) {
     const d = await post({ action: "tts", text: t });
@@ -225,24 +270,26 @@
     return new Promise((ok) => {
       if (id !== speakId) return ok();
       const ctx = audio(); ctx.resume();
-      const src = ctx.createBufferSource(), an = ctx.createAnalyser(); an.fftSize = 256;
-      src.buffer = buf; src.connect(an).connect(ctx.destination);
+      const src = ctx.createBufferSource(), an = ctx.createAnalyser(), g = ctx.createGain(); an.fftSize = 256;
+      g.gain.value = voiceVol();
+      src.buffer = buf; src.connect(an).connect(g).connect(ctx.destination);
+      curSrc = src; bargeStart();
       const data = new Uint8Array(an.fftSize);
       const t = setInterval(() => { // les yeux bougent avec la voix
         an.getByteTimeDomainData(data);
         let m = 0; for (const v of data) m = Math.max(m, Math.abs(v - 128));
         face.classList.toggle("talk", m > 18);
       }, 60);
-      src.onended = () => { clearInterval(t); face.classList.remove("talk"); ok(); };
+      src.onended = () => { clearInterval(t); face.classList.remove("talk"); if (curSrc === src) curSrc = null; ok(); };
       src.start();
     });
   }
   // Voix du téléphone : phrase par phrase (Chrome Android coupe les longues phrases et annonce parfois la fin trop tôt)
-  async function androidSay(msg) {
+  async function androidSay(msg, id) {
     speechSynthesis.cancel();
     const parts = msg.match(/[^.!?…]+[.!?…]*\s*/g) || [msg];
     for (const p of parts) {
-      if (!open) return;
+      if (!open || id !== speakId) return;
       await androidSayOne(p.trim());
       for (let i = 0; i < 60 && speechSynthesis.speaking; i++) await new Promise((r) => setTimeout(r, 250));
     }
@@ -250,7 +297,8 @@
   function androidSayOne(msg) {
     return new Promise((ok) => {
       const u = new SpeechSynthesisUtterance(msg);
-      u.lang = "fr-FR"; u.rate = 1.05;
+      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol());
+      u.onstart = () => bargeStart();
       const v = speechSynthesis.getVoices().find((x) => x.lang?.replace("_", "-").startsWith("fr-FR"));
       if (v) u.voice = v;
       u.onboundary = () => { face.classList.add("talk"); setTimeout(() => face.classList.remove("talk"), 120); };
@@ -262,6 +310,7 @@
     if (!open) return;
     msg = msg.replace(/\bLuka\b/g, "Lucas"); // prononciation : « Lu-ka » (u français), jamais « Louka »
     const id = ++speakId;
+    lastSaid = msg; cutOff = false; barge.armed = false;
     setState("speak"); text.textContent = msg;
     // 1re phrase à part : Doom commence à parler pendant que la suite se prépare
     const today = new Date().toDateString();
@@ -270,7 +319,7 @@
       await playBuf(await ttsBuf(msg), id);
     } catch (e) {
       if (/quota/i.test(e.message)) localStorage.setItem("doom-tts-off", today);
-      if (id === speakId) await androidSay(msg); // quota Gemini épuisé ou réseau : voix du téléphone
+      if (id === speakId) await androidSay(msg, id); // quota Gemini épuisé ou réseau : voix du téléphone
     }
     if (!open || id !== speakId) return;
     await new Promise((r) => setTimeout(r, 700)); // laisser la dernière syllabe sortir du haut-parleur
@@ -278,7 +327,43 @@
     if (thenListen) listen(true); else if (!noAutoClose) closeTimer = setTimeout(hide, 4000);
   }
 
-  function call() { if (window.stopAlarm?.()) return; if (open) return; show(); setTimeout(() => listen(false), 450); }
+  // ---------- Interruption : Alfred écoute pendant qu'il parle ----------
+  // Le micro (avec annulation d'écho) entend encore un peu sa propre voix. On mesure ce niveau d'écho
+  // pendant sa première seconde de parole, puis une voix nettement plus forte, soutenue ~0,35 s,
+  // le coupe : il se tait et écoute la suite. Si la transcription n'est que sa propre phrase, on l'ignore.
+  // Réglages : localStorage alfred-barge = "off" pour désactiver, alfred-barge-k = sensibilité (2.2 par défaut).
+  const barge = { armed: false };
+  function bargeStart() { if (!barge.armed) Object.assign(barge, { armed: true, t0: Date.now(), cap: 0, hot: 0 }); }
+  function bargeFeed(rms) {
+    if (!barge.armed || localStorage.getItem("alfred-barge") === "off") return;
+    if (Date.now() - barge.t0 < 900) { barge.cap = Math.max(barge.cap, rms); return; } // niveau de sa propre voix
+    const k = +(localStorage.getItem("alfred-barge-k") || 2.2), thr = Math.max(0.04, barge.cap * k);
+    if (rms > thr) { if (++barge.hot >= 4) interrupt(rms, thr); }
+    else { barge.hot = 0; if (rms < barge.cap * 1.5) barge.cap = Math.max(barge.cap * 0.998, rms); }
+  }
+  function interrupt(rms, thr) {
+    (window.__bargeLog ??= []).push(`${new Date().toLocaleTimeString()} coupé (${rms.toFixed(3)} > ${thr.toFixed(3)})`);
+    barge.armed = false; speakId++; cutOff = true;
+    try { curSrc?.stop(); } catch {}
+    speechSynthesis.cancel(); clearTimeout(closeTimer); face.classList.remove("talk");
+    listen(true, ring.slice(-10)); // ~0,8 s : le début de ce que la personne a dit
+  }
+  function isEcho(q) { // la transcription reprend-elle surtout les mots qu'Alfred était en train de dire ?
+    const w = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z]{3,}/g) || [];
+    const said = new Set(w(lastSaid)), heard = w(q);
+    return heard.length >= 2 && heard.filter((x) => said.has(x)).length / heard.length >= 0.7;
+  }
+
+  function call() {
+    if (window.stopAlarm?.()) return; if (open) return;
+    const n0 = ringN; show(); lastSaid = "";
+    // la phrase a peut-être déjà commencé (« Alfred, mets FIP ») : si on entend encore parler après le mot
+    // de réveil, on garde le son depuis un peu avant (le « Alfred » est retiré de la transcription)
+    setTimeout(() => {
+      const after = ring.slice(-Math.max(1, ringN - n0 + 2)), talking = after.filter((c) => c.rms > Math.max(noiseFloor() * 3, 0.035)).length >= 2;
+      listen(false, talking ? ring.slice(-Math.min(24, ringN - n0 + 8)) : null);
+    }, 450);
+  }
   window.callDoom = window.callAlfred = call;
   // Annonce spontanée (fin de minuteur, rappel de rendez-vous) : si Alfred est déjà en conversation, on réessaie dans 20 s
   window.alfredAnnounce = function announce(msg) {
@@ -287,7 +372,7 @@
   };
   // test : simuler une phrase entendue (ex. depuis le débogage USB)
   window.doomHear = (q) => { if (!open) show(); clearTimeout(closeTimer); think(q); };
-  window.doomState = () => ({ open, pending, rounds, speaker, log: window.__doomLog });
+  window.doomState = () => ({ open, pending, rounds, speaker, log: window.__doomLog, barge: window.__bargeLog, voice: voiceVol() });
 
   // Secours : appui long sur l'horloge
   let lp = null;
@@ -313,8 +398,9 @@
     if (wake || open || document.visibilityState !== "visible") return;
     try {
       const m = await loadModel();
-      const music = musicMode(), aec = music && localStorage.getItem("alfred-aec") !== "off";
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: aec, noiseSuppression: aec, autoGainControl: true, channelCount: 1 } });
+      // annulation d'écho tout le temps (pour qu'Alfred puisse être interrompu), réduction de bruit seulement avec la musique
+      const music = musicMode(), aec = localStorage.getItem("alfred-aec") !== "off";
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: aec, noiseSuppression: aec && music, autoGainControl: true, channelCount: 1 } });
       const ctx = new AudioContext();
       let r = null;
       const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text)); };
@@ -324,8 +410,10 @@
       freshRecognizer();
       const node = ctx.createScriptProcessor(4096, 1, 1);
       node.onaudioprocess = (e) => {
-        if (rec) recFeed(e.inputBuffer.getChannelData(0), ctx.sampleRate);
-        else if (!open) { try { r.acceptWaveform(e.inputBuffer); } catch {} }
+        const data = e.inputBuffer.getChannelData(0), rms = ringPush(data);
+        if (rec) recFeed(data, ctx.sampleRate);
+        else if (open) { if (ui.dataset.state === "speak") bargeFeed(rms); }
+        else { try { r.acceptWaveform(e.inputBuffer); } catch {} }
       };
       // Micro plus sensible : on amplifie le son avant la reconnaissance du mot de réveil
       // gain fort (×10) pour entendre à 1–2 m, puis compresseur pour ne pas saturer quand on parle près

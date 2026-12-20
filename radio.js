@@ -101,8 +101,18 @@
       if (!current) return /musique|radio/.test(t) ? "Il n'y a pas de musique en cours." : null;
       stop(); return "OK, j'arrête la musique.";
     }
-    if (current && /plus fort|monte|augmente|on n'entend rien|j'entends pas/.test(t)) { offset = Math.min(0.6, offset + 0.15); applyVolume(); return "Je monte un peu."; }
-    if (current && /moins fort|baisse|diminue|trop fort/.test(t)) { offset = Math.max(-0.6, offset - 0.15); applyVolume(); return "Je baisse un peu."; }
+    if (current && !/parle|ta voix|tu parles/.test(t)) { // volume de la musique (la voix d'Alfred se règle dans claude.js)
+      const set = (v) => { offset = Math.min(1, Math.max(0.05, v)) - baseVolume(); applyVolume(); return `Volume à ${Math.round((baseVolume() + offset) * 100)} %.`; };
+      const now = baseVolume() + offset;
+      const n = /volume|son|musique|radio|%|pour ?cent/.test(t) && t.match(/(\d{1,3})\s*(%|pour ?cent|sur 10)?/);
+      if (n) return set(n[2] === "sur 10" || (!n[2] && +n[1] <= 10) ? +n[1] / 10 : +n[1] / 100);
+      if (/(volume|son).*(normal|d'habitude|par d[ée]faut)|remets? (le )?(volume|son)/.test(t)) { offset = 0; applyVolume(); return "Volume normal."; }
+      if (/à fond|au max/.test(t)) return set(1);
+      if (/(volume|son).*(moiti[ée])|à moiti[ée]/.test(t)) return set(0.5);
+      if (/au minimum|tout (bas|doucement)|tr[eè]s bas/.test(t)) return set(0.1);
+      if (/plus fort|monte|augmente|on n'entend rien|j'entends pas/.test(t)) return set(now + (/beaucoup|bien plus/.test(t) ? 0.3 : /un peu|un poil|l[ée]g[eè]rement/.test(t) ? 0.08 : 0.15));
+      if (/moins fort|baisse|diminue|trop fort/.test(t)) return set(now - (/beaucoup|bien moins/.test(t) ? 0.3 : /un peu|un poil|l[ée]g[eè]rement/.test(t) ? 0.08 : 0.15));
+    }
     if (current && /(c'est quoi|quel est|qu'est-ce que c'est).*(morceau|chanson|titre|musique)|qui chante/.test(t)) {
       await fetchMeta();
       return meta ? `C'est ${meta.replace(" — ", ", avec ")}.`.replace(/^C'est (.+), avec (.+)\.$/, "C'est $2, de $1.") : "Je n'ai pas le titre pour l'instant.";
