@@ -175,6 +175,9 @@
       o ? `Tenue conseillée ${o.when.toLowerCase()} : ${o.main}${o.extras.length ? ", " + o.extras.join(", ") : ""} (ressenti ${o.lo} à ${o.hi} °C).` : "",
       t("#next-event") ? `Prochain rendez-vous : ${t("#next-event")}.` : "",
       t("#today-meal") ? `Repas de ce soir : ${t("#today-meal")}.` : "",
+      window.DASH_BUS?.length ? `Prochains passages du bus 63 à Mont-Louis (à 2 min à pied) : ${window.DASH_BUS.map((b) => { const d = new Date(b.time); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}${b.live ? "" : " (prévu)"}`; }).join(", ")}.` : "",
+      window.radioPlaying?.() ? `Radio en cours : ${window.radioState().station}.` : "",
+      window.alfredTimersText?.() ? `Minuteurs/alarmes en cours : ${window.alfredTimersText()}.` : "",
       window.DASH_BATTERY ? `Batterie de ce téléphone (celui du tableau de bord) : ${window.DASH_BATTERY.pct} %, ${window.DASH_BATTERY.charging ? "branché sur secteur" : "sur batterie"}, ${window.DASH_BATTERY.text}.` : "",
     ].filter(Boolean).join(" ");
   }
@@ -219,7 +222,7 @@
     const page = pageFor(q);
     if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 80); return; } // après fermeture : le tableau doit être visible pour défiler
     // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
-    if (/\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
+    if (q.split(/\s+/).length <= 5 && /\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     try {
       const r = await fetch(RELAY, {
         method: "POST",
@@ -230,11 +233,37 @@
       if (d.error) throw new Error(d.error);
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
       pending = d.ok.confirm ?? null;
+      if (d.ok.local) { // Gemini demande une action sur le téléphone
+        const said = await doLocal(d.ok.local);
+        const msg = said || d.ok.text || "C'est fait.";
+        history.push({ role: "user", text: q }, { role: "model", text: msg });
+        await say(msg, false, true); if (open) closeTimer = setTimeout(hide, 2500); return;
+      }
       if (d.ok.page && window.DASH_PAGES?.includes(d.ok.page)) { hide(); setTimeout(() => window.dashGoTo(d.ok.page), 80); return; } // Gemini a choisi une page
       say(d.ok.text, true);
     } catch (e) {
       say(/GEMINI_API_KEY/.test(e.message) ? "Il me manque ma clé Gemini dans le relais." : "Oups, je n'arrive pas à répondre pour l'instant.");
     }
+  }
+
+  // ---------- Actions sur le téléphone demandées par Gemini ----------
+  async function doLocal(a) {
+    window.__doomLog = { local: a };
+    const lvl = a.niveau != null ? `volume à ${a.niveau} %` : a.sens === "normal" ? "remets le volume normal" : a.sens === "moins" ? "moins fort" : "plus fort";
+    switch (a.type) {
+      case "minuteur": return a.secondes > 0 ? window.alfredTimerAt(Date.now() + a.secondes * 1000, a.libelle) : "";
+      case "alarme": {
+        const m = String(a.heure || "").match(/(\d{1,2})[:h ]?(\d{2})?/); if (!m) return "";
+        const d = new Date(); d.setHours(+m[1], +(m[2] || 0), 0, 0); if (d < Date.now() - 60000) d.setDate(d.getDate() + 1);
+        return window.alfredTimerAt(d.getTime(), a.libelle, true);
+      }
+      case "annuler_minuteurs": return window.alfredTimersClear();
+      case "radio": return window.radioLocal(`mets la radio ${a.station || "fip"}`);
+      case "radio_stop": return (await window.radioLocal("arrête la musique")) || "Il n'y a pas de musique.";
+      case "volume_radio": return window.radioPlaying() ? window.radioLocal(lvl.replace("volume", "volume radio")) : "Il n'y a pas de musique en cours.";
+      case "volume_voix": return voiceVolume("parle " + lvl);
+    }
+    return "";
   }
 
   // ---------- Réponse à voix haute : voix Gemini « Charon », sinon voix Android ----------

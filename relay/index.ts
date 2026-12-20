@@ -259,6 +259,15 @@ async function webSearch(q: string) {
 
 const PAGE_DECL = { name: "aller_page", description: "Afficher une page du tableau de bord (quand on te demande de montrer, mettre, retourner sur une page ou un sujet).", parameters: { type: "OBJECT", properties: { page: { type: "STRING", enum: ["Accueil", "Trafic", "Agenda", "Maison", "Réseau", "Repas"], description: "Accueil = heure, météo, tenue ; Trafic = TCL ; Agenda = rendez-vous ; Maison = Freebox, Fire TV ; Réseau = Wi-Fi, appareils ; Repas = ce soir, menu de la semaine" } }, required: ["page"] } };
 
+const PHONE_DECL = { name: "action_telephone", description: "Agir sur le téléphone du tableau de bord : minuteur, alarme ou rappel sonore à une heure précise (ex. « 15 min avant le prochain bus » : calcule l'heure à partir des passages du bus fournis), radio (lancer, arrêter, volume), volume de ta voix, annuler les minuteurs.", parameters: { type: "OBJECT", properties: {
+  type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "radio_stop", "volume_radio", "volume_voix"] },
+  secondes: { type: "INTEGER", description: "minuteur : durée en secondes" },
+  heure: { type: "STRING", description: "alarme : HH:MM, heure de Paris (aujourd'hui, ou demain si l'heure est passée)" },
+  libelle: { type: "STRING", description: "minuteur/alarme : ce qu'il faut rappeler, très court (ex. « partir pour le bus »)" },
+  station: { type: "STRING", description: "radio : style ou nom (jazz, rock, classique, calme, électro, FIP, Radio Paradise…)" },
+  niveau: { type: "INTEGER", description: "volume : niveau voulu en % (0 à 100)" },
+  sens: { type: "STRING", enum: ["plus", "moins", "normal"], description: "volume : sans niveau précis" } }, required: ["type"] } };
+
 const TOOLS = [{ functionDeclarations: [
   { name: "add_event", description: "Ajouter un événement dans l'agenda principal de Luka.", parameters: { type: "OBJECT", properties: {
     title: { type: "STRING" }, start: { type: "STRING", description: "Heure locale de Paris, AAAA-MM-JJTHH:MM, ou AAAA-MM-JJ si toute la journée" },
@@ -357,7 +366,9 @@ Pour l'actualité, appuie-toi sur les titres récents fournis, de façon neutre 
 Informations du tableau de bord : ${ctx}${await news(question)}
 Nous sommes le ${fmt(parisNow() + ":00+01:00")} (heure de Paris, ${parisNow()}).
 ${agendaText}
-Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.`;
+Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.
+Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Les horaires des prochains bus sont dans les informations du tableau de bord.
+Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le plus probable ; si vraiment c'est incompréhensible, demande de répéter.`;
   const errs: string[] = [];
   const contents: any[] = [...history, { role: "user", parts: [{ text: question }] }];
   let searches = 0, noTools = false;
@@ -371,7 +382,7 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents,
-          ...(noTools ? {} : { tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL, PAGE_DECL] }] }),
+          ...(noTools ? {} : { tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL, PAGE_DECL, PHONE_DECL] }] }),
                     generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
       }); } catch (e) { errs.push(`${model} : ${(e as Error).name}`); console.log("gemini", model, "échec", (e as Error).message); break; }
@@ -388,6 +399,7 @@ Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'
         noTools = true;
         continue;
       }
+      if (call?.name === "action_telephone") return { text: parts.map((p: any) => p.text ?? "").join("").trim(), local: call.args ?? {}, model };
       if (call?.name === "aller_page") return { text: "Voilà.", page: String(call.args?.page ?? ""), model };
       if (call && ag) {
         const plan = planOp(call, ag);

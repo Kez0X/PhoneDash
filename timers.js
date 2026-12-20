@@ -56,6 +56,15 @@
     return `C'est parti pour ${human(s)}${x.label ? " pour " + x.label : ""}.`;
   };
   window.timersActive = () => timers.length > 0 || ringing;
+  // Actions demandées par Gemini (action_telephone)
+  window.alfredTimerAt = (end, label, alarm) => {
+    if (!(end > Date.now())) return "Cette heure est déjà passée.";
+    timers.push({ id: Date.now(), end, label: label || "", alarm: !!alarm }); save(); render();
+    const d = new Date(end), hm = `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`;
+    return alarm ? `C'est noté, je sonne à ${hm}${label ? " pour " + label : ""}.` : `C'est parti pour ${human(Math.round((end - Date.now()) / 1000))}${label ? " pour " + label : ""}.`;
+  };
+  window.alfredTimersClear = () => { const n = timers.length; timers = []; save(); render(); return n ? "Les minuteurs sont annulés." : "Il n'y avait aucun minuteur."; };
+  window.alfredTimersText = () => timers.map((x) => { const d = new Date(x.end); return `${x.alarm ? "alarme" : "minuteur"}${x.label ? " « " + x.label + " »" : ""} à ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; }).join(", ");
 
   // ---------- Affichage ----------
   const box = document.createElement("div");
@@ -87,7 +96,7 @@
     beep();
     ringing = { ac, iv: setInterval(beep, 1500), stop: setTimeout(stopAlarm, 90 * 1000) };
     document.body.classList.add("timer-ring");
-    setTimeout(() => { if (ringing) window.alfredAnnounce?.(`Le minuteur${x.label ? " pour " + x.label : ""} est terminé.`); }, 3000);
+    setTimeout(() => { if (ringing) window.alfredAnnounce?.(x.alarm ? `C'est l'heure${x.label ? " : " + x.label : ""} !` : `Le minuteur${x.label ? " pour " + x.label : ""} est terminé.`); }, 3000);
   }
   function stopAlarm() {
     if (!ringing) return false;

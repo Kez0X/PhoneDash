@@ -131,6 +131,7 @@
         .sort((a, b) => a.time - b.time)
         .slice(0, cfg.bus.count);
 
+      window.DASH_BUS = visits.map((v) => ({ time: v.time, dest: v.destination, live: v.realtime }));
       if (!visits.length) {
         $("bus-next").innerHTML = `<span class="muted">Aucun passage annoncé</span>`;
         return;
