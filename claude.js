@@ -361,7 +361,7 @@
 
   // ---------- Actions sur le téléphone demandées par Gemini ----------
   // Ordinateurs de la maison : commandes via le relais → canal ntfy secret → programme alfred-pc sur l'ordi
-  const PCS = { fixe: { mac: "a8:6d:aa:52:7a:42", nom: "le PC fixe" }, portable: { mac: "ba:b5:82:a8:b4:74", nom: "le portable" } };
+  const PCS = { fixe: { mac: "a8:6d:aa:52:7a:42", nom: "le PC fixe" }, portable: { mac: "ba:b5:82:a8:b4:74", nom: "le PC portable" } };
   async function pcCmd(a) {
     const topic = localStorage.getItem("pc-topic");
     if (!topic) return "Les ordinateurs ne sont pas encore reliés à moi.";
