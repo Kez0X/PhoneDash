@@ -7,7 +7,9 @@
   const RELAY = "https://gcbmaihnulhvhtfyfvfr.supabase.co/functions/v1/dash";
   const MODEL_URL = "models/vosk-fr.tar.gz";
   // Mot de réveil « Doom » : pas un mot français, le modèle l'entend « doum », « dom », « doume »…
-  const WAKE_RE = /\balfred\b/; // mot de réveil : « Alfred » (reconnu à 100 % au test du 19/12)
+  // mot de réveil : « Alfred » n'importe où ; « Alfre » mal articulé (sans le D) est entendu « offre » :
+  // accepté seulement en tout début de phrase (« je t'offre… » ne doit pas le réveiller)
+  const WAKE_RE = /\balfred\b|^(offre|offres|alfa|alpha)\b/;
   const VOSK_JS = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js";
   const $ = (id) => document.getElementById(id);
 
