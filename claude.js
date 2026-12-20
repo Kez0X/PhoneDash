@@ -152,7 +152,7 @@
     else if (R.started) R.silent += dt; else R.waited += dt;
     const done = (R.started && R.silent > R.endSilence) || R.total > 20000;
     if (!R.started && R.waited > R.waitMs) { rec = null; return R.resolve(null); }
-    if (done) { rec = null; R.resolve(R.loudN >= R.minVoice ? toWav(R.chunks, rate) : null); } // trop peu de voix : du bruit, on n'envoie rien
+    if (done) { rec = null; lastLevel = voiceLevel(R); R.resolve(R.loudN >= R.minVoice ? toWav(R.chunks, rate) : null); } // trop peu de voix : du bruit, on n'envoie rien
   }
   function toWav(chunks, rate) { // 16 kHz mono, 16 bits
     const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
@@ -175,7 +175,7 @@
     let bin = ""; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
     return btoa(bin);
   }
-  let rounds = 0, speaker = "", lastPcm = null, voiceNote = "";
+  let rounds = 0, speaker = "", lastPcm = null, voiceNote = "", lastLevel = null;
   const PAGE_RE = {
     Accueil: /\b(accueil|d[ée]but|principale?|m[ée]t[ée]o|tenue)/i,
     Trafic: /\b(trafic|tcl|bus|m[ée]tro|tram|transports?)/i,
@@ -222,7 +222,8 @@
       else { voiceNote = " [voix : en retard]"; idP.then((r2) => { if (r2?.name) speaker = r2.name; if (r2) (window.__voiceLate ??= []).push(new Date().toLocaleTimeString() + fmt(r2)); }); }
     }
     window.__lastQuestion = q;
-    try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + voiceNote + " · " + (q || "(rien compris)")); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
+    try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + voiceNote + (lastLevel ? ` [niveau ${(lastLevel.voice * 1000).toFixed(1)} bruit ${(lastLevel.floor * 1000).toFixed(1)}]` : "") + " · " + (q || "(rien compris)"));
+      (window.__levels ??= []).push({ t: new Date().toLocaleTimeString(), ...lastLevel, q: q.slice(0, 40) }); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
     if (!open) return;
     if (pre && q && isEcho(q)) { (window.__bargeLog ??= []).push("écho ignoré : " + q); return listen(true); } // c'était sa propre voix
     if (!q) return pre ? listen(true) : followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
@@ -522,7 +523,14 @@
     model = await window.Vosk.createModel(new URL(MODEL_URL, location.href).href);
     return model;
   }
-  let quietUntil = 0, freshRecognizer = null;
+  let quietUntil = 0, freshRecognizer = null, rawAn = null, rawBuf = null, rawRms = 0;
+  // Niveau de la voix pendant un enregistrement : moyenne des 30 % de blocs les plus forts (brut), et bruit de fond
+  function voiceLevel(R) {
+    const raw = (R?.raw || []).slice().sort((a, b) => b - a);
+    if (!raw.length) return null;
+    const top = raw.slice(0, Math.max(1, Math.round(raw.length * 0.3)));
+    return { voice: top.reduce((a, b) => a + b, 0) / top.length, floor: raw[raw.length - 1] };
+  }
   // Pendant la musique : le haut-parleur couvre la voix. On passe alors le micro en « mode appel »
   // (annulation d'écho d'Android : il retire du micro ce que le téléphone joue lui-même), et on ne
   // cherche plus que le mot « Alfred » (grammaire réduite : les paroles des chansons ne le perturbent plus).
@@ -545,6 +553,8 @@
       const node = ctx.createScriptProcessor(4096, 1, 1);
       node.onaudioprocess = (e) => {
         const data = e.inputBuffer.getChannelData(0), rms = ringPush(data);
+        if (rawAn) { rawAn.getFloatTimeDomainData(rawBuf); let q2 = 0; for (const v of rawBuf) q2 += v * v; rawRms = Math.sqrt(q2 / rawBuf.length); }
+        if (rec) (rec.raw ??= []).push(rawRms);
         if (rec) recFeed(data, ctx.sampleRate);
         else if (open) { if (ui.dataset.state === "speak") bargeFeed(rms); }
         else { try { r.acceptWaveform(e.inputBuffer); } catch {} }
@@ -554,7 +564,9 @@
       const gain = ctx.createGain(); gain.gain.value = 4;
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -24; comp.knee.value = 20; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.25;
-      ctx.createMediaStreamSource(stream).connect(gain).connect(comp).connect(node); node.connect(ctx.destination);
+      const src = ctx.createMediaStreamSource(stream);
+      src.connect(gain).connect(comp).connect(node); node.connect(ctx.destination);
+      rawAn = ctx.createAnalyser(); rawAn.fftSize = 2048; rawBuf = new Float32Array(rawAn.fftSize); src.connect(rawAn); // mesure de distance
       wake = { stream, ctx, node, r, music };
       document.body.classList.add("claude-ready");
     } catch (e) {
