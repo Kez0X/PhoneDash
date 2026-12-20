@@ -160,9 +160,11 @@
     } catch {}
     voiceNote = "";
     if (idP) {
-      const r = await Promise.race([idP, new Promise((ok) => setTimeout(ok, 3000, null))]);
-      if (r) { voiceNote = ` [voix ${r.name || "?"} ${Object.entries(r.scores).map(([n, v]) => n + " " + v.toFixed(2)).join(" ")}]`; if (r.name) speaker = r.name; }
-      else voiceNote = " [voix : trop lent]";
+      // on attend au plus 1 s de plus que la transcription ; sinon le résultat servira à la phrase suivante
+      const fmt = (r) => ` [voix ${r.name || "?"} ${Object.entries(r.scores).map(([n, v]) => n + " " + v.toFixed(2)).join(" ")}]`;
+      const r = await Promise.race([idP, new Promise((ok) => setTimeout(ok, 1000, null))]);
+      if (r) { voiceNote = fmt(r); if (r.name) speaker = r.name; }
+      else { voiceNote = " [voix : en retard]"; idP.then((r2) => { if (r2?.name) speaker = r2.name; if (r2) (window.__voiceLate ??= []).push(new Date().toLocaleTimeString() + fmt(r2)); }); }
     }
     window.__lastQuestion = q;
     try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + voiceNote + " · " + (q || "(rien compris)")); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}

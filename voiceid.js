@@ -18,8 +18,11 @@
       return { processor, model };
     })().catch((e) => { loading = null; throw e; }));
   }
-  async function embed(pcm16k) {
+  // ~1,5 s de calcul par seconde de son sur le Poco : on n'analyse qu'un extrait (après le tout début)
+  async function embed(pcm16k, maxSec = 2) {
     const { processor, model } = await load();
+    const skip = pcm16k.length > 16000 * (maxSec + 0.3) ? 4800 : 0;
+    pcm16k = pcm16k.subarray(skip, skip + 16000 * maxSec);
     const { embeddings } = await model(await processor(pcm16k));
     const v = Array.from(embeddings.data), n = Math.hypot(...v) || 1;
     return v.map((x) => x / n);
@@ -30,7 +33,7 @@
   window.VoiceId = {
     load,
     enrolled: () => Object.keys(prints()),
-    async add(name, pcm) { const p = prints(); (p[name] ??= []).push(await embed(pcm)); p[name] = p[name].slice(-8); localStorage.setItem(KEY, JSON.stringify(p)); return p[name].length; },
+    async add(name, pcm) { const p = prints(); (p[name] ??= []).push(await embed(pcm, 3)); p[name] = p[name].slice(-8); localStorage.setItem(KEY, JSON.stringify(p)); return p[name].length; },
     forget(name) { const p = prints(); delete p[name]; localStorage.setItem(KEY, JSON.stringify(p)); },
     // → { name, score, scores } ; name vide si personne n'atteint le seuil
     async identify(pcm) {
