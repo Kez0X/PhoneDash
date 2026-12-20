@@ -40,7 +40,9 @@
   const ducked = () => document.body.classList.contains("claude-on") || document.body.classList.contains("timer-ring");
   function applyVolume() {
     const v = Math.min(1, Math.max(0.05, baseVolume() + offset));
-    audio.volume = ducked() ? v * 0.15 : v;
+    // Alfred réveillé : la radio est coupée net (pas juste baissée), sinon elle brouille l'enregistrement de la voix ;
+    // le flux continue en silence, la musique revient instantanément quand il se rendort
+    audio.volume = v; audio.muted = ducked();
   }
   new MutationObserver(applyVolume).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   setInterval(applyVolume, 60 * 1000); // suit l'heure qui tourne
