@@ -237,6 +237,7 @@
     window.__speaker = speaker;
     return [
       speaker ? `C'est ${speaker} qui te parle.` : "On ne sait pas qui parle.",
+      lastLevel ? `Distance estimée d'après le niveau de sa voix (le téléphone est sur le bureau de Luka ; le canapé est à environ 4-5 m) : ${lastLevel.voice > 0.09 ? "tout près, sans doute au bureau" : lastLevel.voice > 0.05 ? "à quelques mètres, au milieu de la pièce" : "loin, sans doute vers le canapé"}. C'est une estimation, ne donne pas de chiffre précis.` : "",
       cutOff ? "La personne t'a coupé la parole pendant ta réponse précédente : réponds à ce qu'elle vient de dire, sans reprendre ta réponse." : "",
       window.DASH_PAGES ? `Pages du tableau de bord : ${window.DASH_PAGES.join(", ")} (page affichée : ${window.dashCurrent?.()}).` : "",
       `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
