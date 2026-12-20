@@ -373,7 +373,12 @@ C'est une conversation : réponds naturellement, enchaîne sur ce qui vient d'ê
 Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le plus probable ; si vraiment c'est incompréhensible, demande de répéter.`;
   const errs: string[] = [];
   const contents: any[] = [...history, { role: "user", parts: [{ text: question }] }];
-  let searches = 0, noTools = false;
+  let searches = 0, noTools = false, forced = false;
+  // Un ordre clair pour le téléphone (volume, radio, minuteur, alarme) : Gemini doit passer par l'outil,
+  // sinon il lui arrive de répondre « c'est fait » sans rien faire.
+  const phoneOrder = /\b(mets|met|remets|monte|baisse|r[eè]gle|coupe|arr[eê]te|[ée]teins|lance|augmente|diminue|enl[eè]ve|retire|annule|programme|change)\b/i.test(question)
+    && /\b(volume|son|musique|radio|fip|jazz|paradise|minuteur|timer|alarme|r[ée]veil|rappel|sonne|fort)\b/i.test(question)
+    && !/\?\s*$/.test(question.replace(/s'il te pla[iî]t\s*\??$/i, "").trim()) || /\b(tu peux|peux-tu|pourrais-tu)\b.*\b(volume|son|musique|radio|minuteur|alarme)\b/i.test(question);
   for (const { model, think } of tries) {
     for (let step = 0; step < 3; step++) {
       const t0 = Date.now();
@@ -385,6 +390,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
           systemInstruction: { parts: [{ text: system }] },
           contents,
           ...(noTools ? {} : { tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL, PAGE_DECL, PHONE_DECL] }] }),
+          ...(forced && !noTools ? { toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["action_telephone"] } } } : {}),
                     generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
       }); } catch (e) { errs.push(`${model} : ${(e as Error).name}`); console.log("gemini", model, "échec", (e as Error).message); break; }
@@ -409,6 +415,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
         return { text: call.name === "move_event" ? "Je ne peux déplacer que les rendez-vous de ton agenda principal, et je n'ai pas trouvé celui-là dedans. Tu peux préciser ?" : call.name === "complete_task" ? "Je ne trouve pas cette tâche dans ta liste, tu peux préciser ?" : "Je n'ai pas bien compris ce que tu veux modifier, tu peux préciser ?", model };
       }
       const text = parts.map((p: any) => p.text ?? "").join("").trim();
+      if (phoneOrder && !forced && !noTools) { forced = true; step--; continue; } // ordre sans action : on redemande en imposant l'outil
       return { text: text || "Désolé, je n'ai pas de réponse.", model, think };
     }
   }
