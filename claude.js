@@ -211,7 +211,7 @@
     }
     // minuteurs : traités sur le téléphone, sans Gemini
     const local = window.alfredLocal?.(q);
-    if (local) { history.push({ role: "user", text: q }, { role: "model", text: local }); return say(local, false); }
+    if (local) { history.push({ role: "user", text: q }, { role: "model", text: local }); return say(local, true); }
     // volume de la voix d'Alfred
     const vv = voiceVolume(q);
     if (vv) { history.push({ role: "user", text: q }, { role: "model", text: vv }); return say(vv, true); }
@@ -237,7 +237,7 @@
         const said = await doLocal(d.ok.local);
         const msg = said || d.ok.text || "C'est fait.";
         history.push({ role: "user", text: q }, { role: "model", text: msg });
-        await say(msg, false, true); if (open) closeTimer = setTimeout(hide, 2500); return;
+        return say(msg, true); // on reste à l'écoute : la conversation continue
       }
       if (d.ok.page && window.DASH_PAGES?.includes(d.ok.page)) { hide(); setTimeout(() => window.dashGoTo(d.ok.page), 80); return; } // Gemini a choisi une page
       say(d.ok.text, true);
@@ -433,7 +433,7 @@
       const ctx = new AudioContext();
       let r = null;
       const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text)); };
-      const fire = (t) => { if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 40); }
+      const fire = (t) => { if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 300); }
         if (!open && Date.now() > quietUntil && WAKE_RE.test(t || "")) call(); };
       freshRecognizer = () => { try { r?.remove?.(); } catch {} r = music ? new m.KaldiRecognizer(ctx.sampleRate, JSON.stringify(["alfred", "[unk]"])) : new m.KaldiRecognizer(ctx.sampleRate); hook(r); if (wake) wake.r = r; };
       freshRecognizer();

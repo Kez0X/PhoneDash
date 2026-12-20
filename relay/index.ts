@@ -367,7 +367,9 @@ Informations du tableau de bord : ${ctx}${await news(question)}
 Nous sommes le ${fmt(parisNow() + ":00+01:00")} (heure de Paris, ${parisNow()}).
 ${agendaText}
 Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.
-Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Les horaires des prochains bus sont dans les informations du tableau de bord.
+Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Mais SEULEMENT si la dernière phrase le demande explicitement (mets, lance, règle, coupe, enlève…) : une question (« dans combien de temps passe le bus ? », « tu as mis l'alarme ? ») appelle une réponse orale, jamais une action. Ne refais pas une action déjà faite plus tôt dans la conversation.
+Les horaires des prochains bus sont dans les informations du tableau de bord : pour « dans combien de temps », calcule l'écart avec l'heure actuelle.
+C'est une conversation : réponds naturellement, enchaîne sur ce qui vient d'être dit, et pose une question de relance seulement si c'est vraiment utile.
 Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le plus probable ; si vraiment c'est incompréhensible, demande de répéter.`;
   const errs: string[] = [];
   const contents: any[] = [...history, { role: "user", parts: [{ text: question }] }];
