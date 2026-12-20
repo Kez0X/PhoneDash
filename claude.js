@@ -380,6 +380,7 @@
     const near = +(localStorage.getItem("alfred-near-level") || 0.1);
     return Math.min(1.8, Math.max(1, Math.sqrt(near / lv)));
   }
+  const distT = () => (distFactor() - 1) / 0.8; // 0 = tout près, 1 = loin (canapé)
   function voiceVolume(q) {
     const t = q.toLowerCase();
     // sa voix seulement si on parle de sa voix (« parle moins fort ») ; « le son », « le volume » = la musique
@@ -412,7 +413,7 @@
       if (id !== speakId) return ok();
       const ctx = audio(); ctx.resume();
       const src = ctx.createBufferSource(), an = ctx.createAnalyser(), g = ctx.createGain(); an.fftSize = 256;
-      g.gain.value = voiceVol() * distFactor();
+      g.gain.value = voiceVol() * (0.7 + 0.7 * distT()); // voix Gemini : 70 % de près → 140 % de loin
       src.buffer = buf; src.connect(an).connect(g).connect(ctx.destination);
       curSrc = src; bargeStart();
       const data = new Uint8Array(an.fftSize);
@@ -438,7 +439,7 @@
   function androidSayOne(msg) {
     return new Promise((ok) => {
       const u = new SpeechSynthesisUtterance(msg);
-      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * (0.6 + 0.4 * (distFactor() - 1) / 0.8)); // voix du téléphone (max 1) : 60 % de près → 100 % de loin
+      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * (0.45 + 0.55 * distT())); // voix du téléphone (max 1) : 45 % de près → 100 % de loin
       u.onstart = () => bargeStart();
       const v = speechSynthesis.getVoices().find((x) => x.lang?.replace("_", "-").startsWith("fr-FR"));
       if (v) u.voice = v;
