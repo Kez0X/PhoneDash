@@ -237,7 +237,7 @@
     window.__speaker = speaker;
     return [
       speaker ? `C'est ${speaker} qui te parle.` : "On ne sait pas qui parle.",
-      lastLevel ? `Distance estimée d'après le niveau de sa voix (le téléphone est sur le bureau de Luka ; le canapé est à environ 4-5 m) : ${lastLevel.voice > 0.09 ? "tout près, sans doute au bureau" : lastLevel.voice > 0.05 ? "à quelques mètres, au milieu de la pièce" : "loin, sans doute vers le canapé"}. C'est une estimation, ne donne pas de chiffre précis.` : "",
+      lastLevel ? `Distance estimée d'après le niveau de sa voix (le téléphone est sur le bureau de Luka ; le canapé est à environ 4-5 m) : ${lastLevel.voice > 0.06 ? "tout près, sans doute au bureau" : lastLevel.voice > 0.035 ? "à quelques mètres, au milieu de la pièce" : "loin, sans doute vers le canapé"}. C'est une estimation, ne donne pas de chiffre précis.` : "",
       cutOff ? "La personne t'a coupé la parole pendant ta réponse précédente : réponds à ce qu'elle vient de dire, sans reprendre ta réponse." : "",
       window.DASH_PAGES ? `Pages du tableau de bord : ${window.DASH_PAGES.join(", ")} (page affichée : ${window.dashCurrent?.()}).` : "",
       `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
@@ -378,7 +378,7 @@
   // ×1 de près, puis plus fort quand on s'éloigne, jusqu'à ×1,8. Référence réglable : localStorage alfred-near-level.
   function distFactor() {
     const lv = lastLevel?.voice; if (!lv) return 1;
-    const near = +(localStorage.getItem("alfred-near-level") || 0.1);
+    const near = +(localStorage.getItem("alfred-near-level") || 0.065);
     return Math.min(1.8, Math.max(1, Math.sqrt(near / lv)));
   }
   const distT = () => (distFactor() - 1) / 0.8; // 0 = tout près, 1 = loin (canapé)
@@ -414,7 +414,7 @@
       if (id !== speakId) return ok();
       const ctx = audio(); ctx.resume();
       const src = ctx.createBufferSource(), an = ctx.createAnalyser(), g = ctx.createGain(); an.fftSize = 256;
-      g.gain.value = voiceVol() * (0.7 + 0.7 * distT()); // voix Gemini : 70 % de près → 140 % de loin
+      g.gain.value = voiceVol() * (0.55 + 0.85 * distT()); // voix Gemini : 55 % de près → 140 % de loin
       src.buffer = buf; src.connect(an).connect(g).connect(ctx.destination);
       curSrc = src; bargeStart();
       const data = new Uint8Array(an.fftSize);
@@ -440,7 +440,7 @@
   function androidSayOne(msg) {
     return new Promise((ok) => {
       const u = new SpeechSynthesisUtterance(msg);
-      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * (0.45 + 0.55 * distT())); // voix du téléphone (max 1) : 45 % de près → 100 % de loin
+      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * (0.35 + 0.65 * distT())); // voix du téléphone (max 1) : 35 % de près → 100 % de loin
       u.onstart = () => bargeStart();
       const v = speechSynthesis.getVoices().find((x) => x.lang?.replace("_", "-").startsWith("fr-FR"));
       if (v) u.voice = v;
