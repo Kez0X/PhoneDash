@@ -521,6 +521,13 @@ Deno.serve(async (req) => {
   }
   if (body.action === "box") return json(await settle(box()));
   if (body.action === "scopes") { await google("/calendar/v3/users/me/calendarList?maxResults=1"); const t = await fetch("https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=" + gTok.token).then((r) => r.json()); return json({ ok: t.scope }); }
+  if (body.action === "notify") { // ntfy refuse les envois depuis un navigateur : on passe par ici
+    const topic = String(body.topic ?? "");
+    if (!/^[\w-]{10,64}$/.test(topic)) return json({ error: "canal invalide" }, 400);
+    const r = await fetch("https://ntfy.sh/" + topic, { method: "POST", body: String(body.msg ?? "").slice(0, 1000),
+      headers: { Title: String(body.title ?? "PhoneDash").normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 120), Tags: String(body.tags ?? "house"), Priority: String(body.priority ?? "default") } }).catch(() => null);
+    return json(r?.ok ? { ok: true } : { error: "ntfy " + (r?.status ?? "réseau") }, r?.ok ? 200 : 502);
+  }
   if (body.action === "yt") return json({ ok: await ytSearch(String(body.q ?? "").slice(0, 200)) });
   if (body.action === "search") return json({ ok: await webSearch(String(body.q ?? "")) });
   if (body.action === "stt") { const r = await settle(stt(body)); return json(r, r.error ? 502 : 200); }

@@ -27,11 +27,13 @@
     (window.__watchLog ??= []).push(`${new Date().toLocaleTimeString()} ${title} — ${msg}${topic ? "" : " (pas de canal ntfy)"}`);
     if (!topic) return;
     try {
-      await fetch("https://ntfy.sh/" + encodeURIComponent(topic), {
-        method: "POST", body: msg,
-        headers: { Title: title.normalize("NFD").replace(/[\u0300-\u036f]/g, ""), Tags: high ? "rotating_light" : "house", Priority: high ? "high" : "default" },
-      });
-    } catch {}
+      const R = window.Repas;
+      const d = await fetch("https://gcbmaihnulhvhtfyfvfr.supabase.co/functions/v1/dash", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${R.anonKey}`, apikey: R.anonKey },
+        body: JSON.stringify({ key: R.getKey(), action: "notify", topic, title, msg, tags: high ? "rotating_light" : "house", priority: high ? "high" : "default" }),
+      }).then((r) => r.json());
+      return d;
+    } catch (e) { return { error: String(e) }; }
   }
   const homeNames = (list) => list.filter((d) => PRESENCE.includes(d.name.toLowerCase())).map((d) => who(d.name));
 
