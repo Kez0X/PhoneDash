@@ -34,6 +34,7 @@
     return 0.2;                         // nuit
   }
   let offset = 0;
+  const yt = { player: null, ready: null, queue: [], i: 0 }; // lecteur YouTube (morceaux à la demande)
   const audio = new Audio();
   audio.preload = "none";
   let current = null, meta = "", metaTimer = null;
@@ -43,6 +44,7 @@
     // Alfred réveillé : la radio est coupée net (pas juste baissée), sinon elle brouille l'enregistrement de la voix ;
     // le flux continue en silence, la musique revient instantanément quand il se rendort
     audio.volume = v; audio.muted = ducked();
+    if (yt.player?.setVolume) { yt.player.setVolume(Math.round(v * 100)); ducked() ? yt.player.mute() : yt.player.unMute(); }
   }
   new MutationObserver(applyVolume).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   setInterval(applyVolume, 60 * 1000); // suit l'heure qui tourne
@@ -59,7 +61,7 @@
 
   // ---------- Titre en cours ----------
   async function fetchMeta() {
-    if (!current) return;
+    if (!current || current.yt) return;
     try {
       if (current.rf != null) {
         const d = await fetch(`https://api.radiofrance.fr/livemeta/pull/${current.rf}`).then((r) => r.json());
@@ -76,6 +78,7 @@
 
   // ---------- Lecture ----------
   async function play(st) {
+    if (current?.yt) { try { yt.player?.stopVideo(); } catch {} yt.queue = []; }
     current = st; meta = ""; offset = 0;
     audio.src = st.url; applyVolume();
     render();
@@ -87,7 +90,8 @@
   }
   function stop() {
     if (!current) return false;
-    audio.pause(); audio.removeAttribute("src"); audio.load();
+    if (current.yt) { try { yt.player?.stopVideo(); } catch {} yt.queue = []; }
+    else { audio.pause(); audio.removeAttribute("src"); audio.load(); }
     current = null; meta = ""; clearInterval(metaTimer); render();
     localStorage.removeItem("radio-on");
     window.alfredSyncMic?.();
@@ -127,7 +131,14 @@
     const wantsMusic = /musique|radio|\bfip\b|paradise|france musique|mets (du|de la|un peu de)|joue|écouter|ecouter|ambiance/.test(t);
     if (!wantsMusic) return null;
     if (/^(qu'est-ce|c'est quoi|quelle|quel)/.test(t) && !/mets|joue|lance/.test(t)) return null; // une question sur la musique, pas un ordre
-    const st = STATIONS.find((s) => s.re.test(t)) || STATIONS.find((s) => s.key === "fip");
+    if (/youtube/.test(t)) return ytPlay(t.replace(/.*?\b(mets|mettre|lance|joue|jouer|écouter|ecouter)\b/, "").replace(/\b(sur|depuis|de|avec)?\s*youtube\b|s'il te pla[iî]t|stp|moi\b/g, " ").trim());
+    let st = STATIONS.find((s) => s.re.test(t));
+    if (!st) {
+      // « mets de la musique » (rien de précis) → FIP ; « mets Daft Punk » → Gemini décide (YouTube)
+      const rest = t.replace(/[.,!?']/g, " ").split(/\s+/).filter((w) => w && !/^(alfred|tu|peux|pourrais|est-ce|que|mets?|mettre|lance|joue|jouer|moi|nous|un|une|peu|petit|de|du|des|la|le|les|l|d|musique|radio|son|s|il|te|pla[iî]t|stp|ouais|oui|ok|euh|bien|sur|en|fond|ambiance|écouter|ecouter|quelque|chose|truc|bon|allez|vas-y|y|on|va)$/.test(w));
+      if (rest.length && !/\b(radio|fip)\b/.test(t)) return null;
+      st = STATIONS.find((s) => s.key === "fip");
+    }
     const ok = await play(st);
     return ok ? `Je mets ${st.name}.` : "Touche l'écran une fois, puis redemande-moi : le téléphone bloque le son tant qu'on ne l'a pas touché.";
   };
@@ -141,4 +152,54 @@
       play(st).then((ok) => { if (!ok) addEventListener("pointerdown", () => { if (current === st && audio.paused) audio.play().catch(() => {}); }, { once: true, capture: true }); });
     } else localStorage.removeItem("radio-on");
   } catch {}
+
+  // ---------- YouTube : un morceau, un artiste, un album à la demande ----------
+  // Recherche par le relais (page de résultats YouTube), lecture dans un lecteur YouTube discret ;
+  // si une vidéo refuse d'être lue hors de YouTube, on passe à la suivante ; à la fin, on enchaîne les résultats.
+  function ytLoad() {
+    return (yt.ready ??= new Promise((ok) => {
+      const box = document.createElement("div"); box.id = "yt-box"; box.innerHTML = '<div id="yt-player"></div>';
+      document.body.appendChild(box);
+      window.onYouTubeIframeAPIReady = () => {
+        yt.player = new YT.Player("yt-player", {
+          width: 200, height: 113, playerVars: { autoplay: 1, controls: 0, playsinline: 1, rel: 0 },
+          events: {
+            onReady: () => ok(),
+            onError: () => ytNext(),
+            onStateChange: (e) => { if (e.data === 0) ytNext(); if (e.data === 1) applyVolume(); },
+          },
+        });
+      };
+      const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s);
+    }));
+  }
+  function ytNext() {
+    if (!current?.yt) return;
+    if (++yt.i >= yt.queue.length) { stop(); return; }
+    const v = yt.queue[yt.i]; meta = v.title; render();
+    yt.player.loadVideoById(v.id);
+  }
+  async function ytPlay(query) {
+    query = (query || "").trim(); if (!query) return "Qu'est-ce que tu veux écouter sur YouTube ?";
+    let list = [];
+    try {
+      const R = window.Repas;
+      const d = await fetch("https://gcbmaihnulhvhtfyfvfr.supabase.co/functions/v1/dash", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${R.anonKey}`, apikey: R.anonKey },
+        body: JSON.stringify({ key: R.getKey(), action: "yt", q: query }),
+      }).then((r) => r.json());
+      list = d.ok || [];
+    } catch {}
+    if (!list.length) return `Je n'ai rien trouvé sur YouTube pour ${query}.`;
+    await ytLoad();
+    if (current && !current.yt) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
+    current = { key: "yt", name: "YouTube", yt: true }; offset = 0;
+    yt.queue = list; yt.i = 0; meta = list[0].title; render();
+    clearInterval(metaTimer);
+    localStorage.removeItem("radio-on"); // pas de reprise automatique d'une vidéo après rechargement
+    window.alfredSyncMic?.();
+    yt.player.loadVideoById(list[0].id); applyVolume();
+    return `Je mets ${list[0].title.replace(/\s*[\[(](official|clip|lyrics?|audio|video|vid[ée]o)[^\])]*[\])]/gi, "").trim()}.`;
+  }
+  window.ytPlay = ytPlay;
 })();

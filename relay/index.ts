@@ -261,8 +261,9 @@ async function webSearch(q: string) {
 
 const PAGE_DECL = { name: "aller_page", description: "Afficher une page du tableau de bord (quand on te demande de montrer, mettre, retourner sur une page ou un sujet).", parameters: { type: "OBJECT", properties: { page: { type: "STRING", enum: ["Accueil", "Trafic", "Agenda", "Maison", "Réseau", "Repas"], description: "Accueil = heure, météo, tenue ; Trafic = TCL ; Agenda = rendez-vous ; Maison = Freebox, Fire TV ; Réseau = Wi-Fi, appareils ; Repas = ce soir, menu de la semaine" } }, required: ["page"] } };
 
-const PHONE_DECL = { name: "action_telephone", description: "Agir sur le téléphone du tableau de bord : minuteur, alarme ou rappel sonore à une heure précise (ex. « 15 min avant le prochain bus » : calcule l'heure à partir des passages du bus fournis), radio (lancer, arrêter, volume), volume de ta voix, annuler les minuteurs.", parameters: { type: "OBJECT", properties: {
-  type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "radio_stop", "volume_radio", "volume_voix"] },
+const PHONE_DECL = { name: "action_telephone", description: "Agir sur le téléphone du tableau de bord : minuteur, alarme ou rappel sonore à une heure précise (ex. « 15 min avant le prochain bus » : calcule l'heure à partir des passages du bus fournis), radio ou musique YouTube (lancer, arrêter, volume — radio_stop arrête aussi YouTube), volume de ta voix, annuler les minuteurs.", parameters: { type: "OBJECT", properties: {
+  type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "youtube", "radio_stop", "volume_radio", "volume_voix"] },
+  recherche: { type: "STRING", description: "youtube : ce qu'il faut chercher (artiste, titre, album, ambiance précise : « Daft Punk Around the World », « playlist jazz manouche »). radio = un style général (jazz, rock…) ; youtube = un artiste, un morceau, un album ou une demande précise." },
   secondes: { type: "INTEGER", description: "minuteur : durée en secondes" },
   heure: { type: "STRING", description: "alarme : HH:MM, heure de Paris (aujourd'hui, ou demain si l'heure est passée)" },
   libelle: { type: "STRING", description: "minuteur/alarme : ce qu'il faut rappeler, très court (ex. « partir pour le bus »)" },
@@ -424,6 +425,28 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
   throw new Error(errs.join(" | "));
 }
 
+// ---------- Musique YouTube : recherche sans clé d'API (page de résultats), Tavily en secours ----------
+async function ytSearch(q: string) {
+  const out: { id: string; title: string }[] = [];
+  try {
+    const html = await fetch("https://www.youtube.com/results?hl=fr&gl=FR&search_query=" + encodeURIComponent(q), {
+      signal: AbortSignal.timeout(8000), headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "fr-FR" } }).then((r) => r.text());
+    for (const m of html.matchAll(/"videoRenderer":\{"videoId":"([\w-]{11})".{0,1500}?"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"/g)) {
+      if (!out.some((x) => x.id === m[1])) out.push({ id: m[1], title: JSON.parse(`"${m[2]}"`) });
+      if (out.length >= 8) break;
+    }
+  } catch (e) { console.log("yt", (e as Error).message); }
+  if (!out.length && env("TAVILY_API_KEY")) {
+    try {
+      const d = await fetch("https://api.tavily.com/search", { method: "POST", signal: AbortSignal.timeout(10000),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("TAVILY_API_KEY")}` },
+        body: JSON.stringify({ query: q, max_results: 6, include_domains: ["youtube.com"] }) }).then((r) => r.json());
+      for (const x of d.results ?? []) { const id = String(x.url).match(/[?&]v=([\w-]{11})/)?.[1]; if (id) out.push({ id, title: x.title }); }
+    } catch {}
+  }
+  return out;
+}
+
 // ---------- Oreille d'Alfred : transcription de l'audio enregistré par le téléphone (WAV base64) ----------
 async function stt(body: any) {
   const audio = String(body.audio ?? "");
@@ -498,6 +521,7 @@ Deno.serve(async (req) => {
   }
   if (body.action === "box") return json(await settle(box()));
   if (body.action === "scopes") { await google("/calendar/v3/users/me/calendarList?maxResults=1"); const t = await fetch("https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=" + gTok.token).then((r) => r.json()); return json({ ok: t.scope }); }
+  if (body.action === "yt") return json({ ok: await ytSearch(String(body.q ?? "").slice(0, 200)) });
   if (body.action === "search") return json({ ok: await webSearch(String(body.q ?? "")) });
   if (body.action === "stt") { const r = await settle(stt(body)); return json(r, r.error ? 502 : 200); }
   if (body.action === "tts") { const r = await settle(tts(body)); return json(r, r.error ? 502 : 200); }

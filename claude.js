@@ -16,15 +16,16 @@
   // ---------- Écran ----------
   const ui = document.createElement("div");
   ui.id = "claude";
-  ui.innerHTML = `<div class="c-face"><div class="c-eye"></div><div class="c-eye"></div></div>
+  ui.innerHTML = `<div class="c-face"><div class="c-eye l"><i class="lt"></i><i class="lb"></i></div><div class="c-eye r"><i class="lt"></i><i class="lb"></i></div></div>
     <div class="c-dots"><i></i><i></i><i></i></div>`;
   document.body.appendChild(ui);
   const face = ui.querySelector(".c-face"), text = { set textContent(v) {} }; // plus de texte : juste les yeux
-  const setState = (s) => (ui.dataset.state = s);
+  const setState = (s) => { ui.dataset.state = s; if (s === "listen") feel("listen"); else if (s === "think") feel("think"); };
   let open = false, history = [], closeTimer = null;
 
   function show() {
-    open = true; clearTimeout(closeTimer);
+    open = true; clearTimeout(closeTimer); clearTimeout(closingT); ui.classList.remove("closing");
+    feel("surprised", 500);
     document.body.classList.add("claude-on");
     text.textContent = ""; setState("wake");
     chime();
@@ -33,20 +34,73 @@
     quietUntil = Date.now() + 4000; freshRecognizer?.();
     open = false; speechSynthesis.cancel(); speakId++;
     if (rec) { const R = rec; rec = null; R.resolve(null); }
-    document.body.classList.remove("claude-on");
+    // il ferme les yeux, puis l'écran s'efface
+    ui.classList.add("closing"); clearTimeout(closingT);
+    closingT = setTimeout(() => { ui.classList.remove("closing"); if (!open) document.body.classList.remove("claude-on"); }, 480);
     setState("off"); history = [];
     setTimeout(syncMic, 300); // la radio a pu démarrer ou s'arrêter pendant la conversation
   }
   ui.addEventListener("pointerdown", (e) => { e.stopPropagation(); hide(); });
 
-  // Clignements et petits regards, pour qu'ils aient l'air vivants
-  (function blink() {
-    if (open && ui.dataset.state !== "think") { face.classList.add("blink"); setTimeout(() => face.classList.remove("blink"), 130); }
-    setTimeout(blink, 2500 + Math.random() * 4000);
+  // ---------- Visage : regard, paupières, émotions ----------
+  let closingT = null;
+  const MOODS = { // paupières haut/bas, inclinaison, taille des yeux, tête penchée, couleur
+    neutral:   { lt: 0,  lb: 0,  tilt: 0,   sl: 1,    sr: 1,    rot: 0,  col: "#6fe3ff" },
+    listen:    { lt: 4,  lb: 0,  tilt: 0,   sl: 1.03, sr: 1.03, rot: 0,  col: "#6fe3ff" },
+    think:     { lt: 34, lb: 6,  tilt: 0,   sl: .95,  sr: .95,  rot: -4, col: "#a9b6ff" },
+    happy:     { lt: 0,  lb: 52, tilt: 0,   sl: 1.05, sr: 1.05, rot: 0,  col: "#7af0c8" },
+    sad:       { lt: 36, lb: 0,  tilt: 16,  sl: .94,  sr: .94,  rot: 0,  col: "#7fb2ff" },
+    surprised: { lt: 0,  lb: 0,  tilt: 0,   sl: 1.16, sr: 1.16, rot: 0,  col: "#8ff0ff" },
+    curious:   { lt: 18, lb: 0,  tilt: -6,  sl: 1.1,  sr: .9,   rot: 7,  col: "#6fe3ff" },
+    sleepy:    { lt: 40, lb: 10, tilt: 4,   sl: 1,    sr: 1,    rot: 0,  col: "#5ab8d6" },
+  };
+  let mood = "neutral", moodT = null;
+  function applyMood(m) {
+    const v = MOODS[m] || MOODS.neutral; mood = m;
+    const st = face.style;
+    st.setProperty("--lt", v.lt + "%"); st.setProperty("--lb", v.lb + "%"); st.setProperty("--tilt", v.tilt + "deg");
+    st.setProperty("--sl", v.sl); st.setProperty("--sr", v.sr); st.setProperty("--rot", v.rot + "deg"); st.setProperty("--col", v.col);
+  }
+  // feel(m) : humeur durable ; feel(m, ms) : humeur passagère, puis retour à celle de l'état
+  function feel(m, ms) {
+    clearTimeout(moodT); applyMood(m);
+    if (ms) moodT = setTimeout(() => applyMood(ui.dataset.state === "think" ? "think" : ui.dataset.state === "listen" ? "listen" : "neutral"), ms);
+  }
+  window.alfredFeel = feel; // test : alfredFeel("happy", 3000)
+  // Émotion d'après ce qu'il dit
+  function moodOf(msg) {
+    if (/d[ée]sol[ée]|pardon|je n'arrive pas|je n'ai pas (r[ée]ussi|compris|trouv[ée])|impossible|oups|malheureusement|je ne peux pas/i.test(msg)) return "sad";
+    if (/super|parfait|g[ée]nial|c'est fait|c'est not[ée]|avec plaisir|bonne nouvelle|bravo|top|chouette|c'est parti|je mets|bien jou[ée]|bonjour|bonsoir|coucou|merci/i.test(msg)) return "happy";
+    if (/\?\s*$/.test(msg)) return "curious";
+    if (/oh|waouh|incroyable|vraiment \?|attention/i.test(msg)) return "surprised";
+    return "neutral";
+  }
+  function blink(double) {
+    face.classList.add("blink"); setTimeout(() => face.classList.remove("blink"), 110);
+    if (double) setTimeout(() => blink(false), 240);
+  }
+  (function loopBlink() {
+    if (open && mood !== "happy") blink(Math.random() < 0.2);
+    setTimeout(loopBlink, 2200 + Math.random() * 4200);
   })();
-  (function glance() {
-    if (open && ui.dataset.state === "listen") face.style.setProperty("--lx", (Math.random() * 2 - 1).toFixed(2));
-    setTimeout(glance, 1500 + Math.random() * 2500);
+  function wink() { const e = face.querySelector(".c-eye.r"); e.classList.add("wink"); setTimeout(() => e.classList.remove("wink"), 380); }
+  // Regard : petits sauts rapides (saccades) ; de grands coups d'œil d'un bord à l'autre de l'écran quand il écoute
+  let gx = 0, gy = 0;
+  function look(x, y) { gx = x; gy = y; face.style.setProperty("--gx", x.toFixed(2)); face.style.setProperty("--gy", y.toFixed(2)); }
+  (function gaze() {
+    let wait = 800 + Math.random() * 1800;
+    if (open) {
+      const s = ui.dataset.state, r = Math.random();
+      if (s === "think") { look(0.45 + Math.random() * 0.15, -0.45); wait = 1500; }                       // il cherche, en haut à droite
+      else if (s === "listen") {
+        if (r < 0.25) { look((Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 0.4), Math.random() * 0.6 - 0.3); wait = 700 + Math.random() * 900; } // grand coup d'œil sur le côté
+        else if (r < 0.7) look(0, 0);                                                                     // il te regarde
+        else look(Math.random() * 0.5 - 0.25, Math.random() * 0.3 - 0.15);                                // petit mouvement
+      } else if (s === "speak") { look(r < 0.75 ? Math.random() * 0.3 - 0.15 : (Math.random() < 0.5 ? -0.55 : 0.55), Math.random() * 0.2 - 0.1); wait = 900 + Math.random() * 1500; }
+      else look(0, 0);
+      if (Math.random() < 0.15 && s !== "think") blink(); // les yeux clignent souvent en changeant de direction
+    }
+    setTimeout(gaze, wait);
   })();
 
   function chime() {
@@ -213,7 +267,7 @@
         try { const d = await post({ action: "do", op }); window.__doomLog = { op, d }; if (d.error) throw new Error(d.error); setTimeout(() => window.dispatchEvent(new Event("dash:refresh")), 1500); await say(d.ok.text, false, true); }
         catch (e) { window.__doomLog = { op, err: String(e) }; await say("Je n'ai pas réussi à le faire, désolé.", false, true); }
         const page = pageFor(q); // « …et remets la page agenda »
-        if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 80); } else if (open) closeTimer = setTimeout(hide, 3000);
+        if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 550); } else if (open) closeTimer = setTimeout(hide, 3000);
       } else if (no) {
         window.__doomLog = { op, refus: q };
         // « non, plutôt à 17 h » : c'est une correction → on repart sur une nouvelle proposition
@@ -239,7 +293,7 @@
     if (radio) { await say(radio, false, true); if (open) closeTimer = setTimeout(hide, 600); return; }
     // changer de page : traité tout de suite sur le téléphone, sans Gemini
     const page = pageFor(q);
-    if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 80); return; } // après fermeture : le tableau doit être visible pour défiler
+    if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 550); return; } // après fermeture : le tableau doit être visible pour défiler
     // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
     if (q.split(/\s+/).length <= 5 && /\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     try {
@@ -258,7 +312,7 @@
         history.push({ role: "user", text: q }, { role: "model", text: msg });
         return say(msg, true); // on reste à l'écoute : la conversation continue
       }
-      if (d.ok.page && window.DASH_PAGES?.includes(d.ok.page)) { hide(); setTimeout(() => window.dashGoTo(d.ok.page), 80); return; } // Gemini a choisi une page
+      if (d.ok.page && window.DASH_PAGES?.includes(d.ok.page)) { hide(); setTimeout(() => window.dashGoTo(d.ok.page), 550); return; } // Gemini a choisi une page
       say(d.ok.text, true);
     } catch (e) {
       say(/GEMINI_API_KEY/.test(e.message) ? "Il me manque ma clé Gemini dans le relais." : "Oups, je n'arrive pas à répondre pour l'instant.");
@@ -304,6 +358,7 @@
       }
       case "annuler_minuteurs": return window.alfredTimersClear();
       case "radio": return window.radioLocal(`mets la radio ${a.station || "fip"}`);
+      case "youtube": return window.ytPlay(a.recherche || a.station || "");
       case "radio_stop": return (await window.radioLocal("arrête la musique")) || "Il n'y a pas de musique.";
       case "volume_radio": return window.radioPlaying() ? window.radioLocal(lvl.replace("volume", "volume radio")) : "Il n'y a pas de musique en cours.";
       case "volume_voix": return voiceVolume("parle " + lvl);
@@ -387,6 +442,7 @@
     const id = ++speakId;
     lastSaid = msg; cutOff = false; barge.armed = false;
     setState("speak"); text.textContent = msg;
+    const m = moodOf(msg); feel(m); if (m === "happy" && Math.random() < 0.4) setTimeout(wink, 600);
     // 1re phrase à part : Doom commence à parler pendant que la suite se prépare
     const today = new Date().toDateString();
     try {
