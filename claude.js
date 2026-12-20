@@ -608,6 +608,7 @@
       freshRecognizer();
       const node = ctx.createScriptProcessor(4096, 1, 1);
       node.onaudioprocess = (e) => {
+        if (wake) wake.ticks = (wake.ticks || 0) + 1;
         const data = e.inputBuffer.getChannelData(0), rms = ringPush(data);
         if (rawAn) { rawAn.getFloatTimeDomainData(rawBuf); let q2 = 0; for (const v of rawBuf) q2 += v * v; rawRms = Math.sqrt(q2 / rawBuf.length); }
         if (!open && window.radioPlaying?.()) musicVoiceCheck(rawRms);
@@ -638,6 +639,18 @@
   // Change de réglage micro quand la radio démarre ou s'arrête (pas pendant une conversation)
   function syncMic() { if (wake && !open && wake.music !== musicMode()) { stopWake(); startWake(); } }
   window.alfredSyncMic = syncMic;
+  // Chien de garde : si le micro ne transmet plus rien (contexte audio suspendu, flux coupé…), on relance l'écoute
+  let lastTicks = -1;
+  setInterval(() => {
+    if (!wake || open || document.visibilityState !== "visible") { lastTicks = -1; return; }
+    const st = wake.ctx.state, live = wake.stream.getAudioTracks().some((t) => t.readyState === "live" && !t.muted);
+    const stuck = wake.ticks === lastTicks || st !== "running" || !live;
+    window.__wake = { state: st, live, ticks: wake.ticks, music: wake.music };
+    if (stuck) {
+      (window.__wakeLog ??= []).push(`${new Date().toLocaleTimeString()} relance (audio ${st}, micro ${live ? "ok" : "coupé"}, blocs ${wake.ticks})`);
+      lastTicks = -1; stopWake(); startWake();
+    } else lastTicks = wake.ticks;
+  }, 6000);
   document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? startWake() : stopWake()));
   startWake();
 })();
