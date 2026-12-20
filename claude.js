@@ -558,7 +558,10 @@
   const mv = { base: 0, hot: 0 };
   function musicVoiceCheck(r) {
     mv.base = mv.base ? mv.base * 0.985 + r * 0.015 : r;
-    if (r > Math.max(mv.base * 2.5, 0.012)) { if (++mv.hot >= 4) { mv.hot = 0; window.radioVoiceDuck?.(); (window.__duckLog ??= []).push(new Date().toLocaleTimeString() + " " + r.toFixed(3) + " > " + mv.base.toFixed(3)); } }
+    // journal pour régler (une ligne par seconde) : niveau max, niveau de fond
+    mv.n = (mv.n || 0) + 1; mv.mx = Math.max(mv.mx || 0, r);
+    if (mv.n >= 12) { const L = (window.__musicMic ??= []); L.push(`${new Date().toLocaleTimeString()} max ${(mv.mx * 1000).toFixed(1)} fond ${(mv.base * 1000).toFixed(1)}`); if (L.length > 400) L.shift(); mv.n = 0; mv.mx = 0; }
+    if (r > Math.max(mv.base * 1.8, 0.008)) { if (++mv.hot >= 3) { mv.hot = 0; window.radioVoiceDuck?.(); (window.__duckLog ??= []).push(new Date().toLocaleTimeString() + " " + r.toFixed(3) + " > " + mv.base.toFixed(3)); } }
     else mv.hot = 0;
   }
   function voiceLevel(R) {
@@ -583,6 +586,7 @@
       let r = null;
       const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text)); };
       const fire = (t) => { if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 300); }
+        if (t && window.radioPlaying?.()) { const M = (window.__musicHeard ??= []); if (M[M.length - 1]?.slice(9) !== t) M.push(new Date().toLocaleTimeString() + " " + t); if (M.length > 200) M.shift(); }
         if (!open && Date.now() > quietUntil && WAKE_RE.test(t || "")) call(); };
       freshRecognizer = () => { try { r?.remove?.(); } catch {} r = music ? new m.KaldiRecognizer(ctx.sampleRate, JSON.stringify(["alfred", "[unk]"])) : new m.KaldiRecognizer(ctx.sampleRate); hook(r); if (wake) wake.r = r; };
       freshRecognizer();
