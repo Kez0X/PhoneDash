@@ -28,24 +28,27 @@
   // Le réglage « plus fort / moins fort » s'ajoute à ce niveau de base pour la session d'écoute.
   function baseVolume(h = new Date().getHours()) {
     // plutôt trop faible que trop fort (demande de Luka) ; « plus fort » remonte par paliers
-    if (h >= 7 && h < 9) return 0.25;   // réveil en douceur
-    if (h >= 9 && h < 19) return 0.4;   // journée
-    if (h >= 19 && h < 21) return 0.3;  // soirée
-    if (h >= 21 && h < 23) return 0.2;  // fin de soirée
-    return 0.12;                        // nuit
+    if (h >= 7 && h < 9) return 0.18;   // réveil en douceur
+    if (h >= 9 && h < 19) return 0.25;  // journée
+    if (h >= 19 && h < 21) return 0.2;  // soirée
+    if (h >= 21 && h < 23) return 0.14; // fin de soirée
+    return 0.08;                        // nuit
   }
   let offset = 0;
   const yt = { player: null, ready: null, queue: [], i: 0 }; // lecteur YouTube (morceaux à la demande)
   const audio = new Audio();
   audio.preload = "none";
   let current = null, meta = "", metaTimer = null;
+  let voiceDuckUntil = 0; // quelqu'un parle par-dessus la musique : on la baisse quelques secondes pour entendre « Alfred »
   const ducked = () => document.body.classList.contains("claude-on") || document.body.classList.contains("timer-ring");
+  window.radioVoiceDuck = (ms = 3500) => { if (!current) return; const was = Date.now() < voiceDuckUntil; voiceDuckUntil = Date.now() + ms; if (!was) { applyVolume(); setTimeout(function un() { if (Date.now() < voiceDuckUntil) return setTimeout(un, 300); applyVolume(); }, ms); } };
   function applyVolume() {
     const v = Math.min(1, Math.max(0.05, baseVolume() + offset));
     // Alfred réveillé : la radio est coupée net (pas juste baissée), sinon elle brouille l'enregistrement de la voix ;
     // le flux continue en silence, la musique revient instantanément quand il se rendort
-    audio.volume = v; audio.muted = ducked();
-    if (yt.player?.setVolume) { yt.player.setVolume(Math.round(v * 100)); ducked() ? yt.player.mute() : yt.player.unMute(); }
+    const vd = Date.now() < voiceDuckUntil ? 0.2 : 1;
+    audio.volume = v * vd; audio.muted = ducked();
+    if (yt.player?.setVolume) { yt.player.setVolume(Math.round(v * vd * 100)); ducked() ? yt.player.mute() : yt.player.unMute(); }
   }
   new MutationObserver(applyVolume).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   setInterval(applyVolume, 60 * 1000); // suit l'heure qui tourne

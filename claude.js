@@ -120,7 +120,7 @@
   function record(waitMs, short, pre) { // short : on attend une réponse brève (« oui », « non »)
     return new Promise((resolve) => {
       if (!wake) return resolve(null);
-      rec = { endSilence: short ? 1200 : 1800, minStart: short ? 1 : 2, minVoice: short ? 2 : 4, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
+      rec = { endSilence: short ? 1100 : 1450, minStart: short ? 1 : 2, minVoice: short ? 2 : 4, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
       if (pre?.length) { // on garde ce son et on considère que la personne parle déjà
         rec.chunks = pre.map((c) => c.data); rec.calib = [0, 0, 0]; rec.floor = Math.min(noiseFloor(), 0.02);
         rec.started = true; rec.loudN = Math.max(rec.minVoice, pre.filter((c) => c.rms > Math.max(rec.floor * 2.5, 0.025)).length);
@@ -295,7 +295,11 @@
     if (vv) { history.push({ role: "user", text: q }, { role: "model", text: vv }); return say(vv, true); }
     // radio : traitée sur le téléphone, sans Gemini
     const radio = await window.radioLocal?.(q);
-    if (radio) { await say(radio, false, true); if (open) closeTimer = setTimeout(hide, 600); return; }
+    if (radio) {
+      // la musique démarre : pas de phrase (elle restait muette pendant qu'il parlait), un clin d'œil et il se rendort
+      if (/^Je mets/.test(radio) && window.radioPlaying?.()) { feel("happy", 1500); setTimeout(wink, 150); closeTimer = setTimeout(hide, 700); return; }
+      await say(radio, false, true); if (open) closeTimer = setTimeout(hide, 600); return;
+    }
     // changer de page : traité tout de suite sur le téléphone, sans Gemini
     const page = pageFor(q);
     if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 550); return; } // après fermeture : le tableau doit être visible pour défiler
@@ -313,6 +317,10 @@
       pending = d.ok.confirm ?? null;
       if (d.ok.local) { // Gemini demande une action sur le téléphone
         const said = await doLocal(d.ok.local);
+        if (/^(radio|youtube)$/.test(d.ok.local.type) && /^Je mets/.test(said || "") && window.radioPlaying?.()) { // musique : tout de suite, sans phrase
+          history.push({ role: "user", text: q }, { role: "model", text: said });
+          feel("happy", 1500); setTimeout(wink, 150); closeTimer = setTimeout(hide, 700); return;
+        }
         const msg = said || d.ok.text || "C'est fait.";
         history.push({ role: "user", text: q }, { role: "model", text: msg });
         return say(msg, true); // on reste à l'écoute : la conversation continue
@@ -518,6 +526,13 @@
   window.doomHear = (q) => { if (!open) show(); clearTimeout(closeTimer); think(q); };
   window.doomState = () => ({ open, pending, rounds, speaker, log: window.__doomLog, barge: window.__bargeLog, voice: voiceVol() });
 
+  // Secours : toucher deux fois l'écran (n'importe où) appelle Alfred — utile quand la musique couvre la voix
+  let lastTap = 0;
+  document.addEventListener("pointerdown", (e) => {
+    if (open || e.target.closest?.("#radio, button, a, input, .task")) return;
+    const now = Date.now();
+    if (now - lastTap < 350) { lastTap = 0; call(); } else lastTap = now;
+  }, true);
   // Secours : appui long sur l'horloge
   let lp = null;
   document.querySelector(".clock")?.addEventListener("pointerdown", () => { lp = setTimeout(call, 1000); });
@@ -534,6 +549,14 @@
   }
   let quietUntil = 0, freshRecognizer = null, rawAn = null, rawBuf = null, rawRms = 0;
   // Niveau de la voix pendant un enregistrement : moyenne des 30 % de blocs les plus forts (brut), et bruit de fond
+  // Musique en cours : le micro entend surtout la musique (niveau à peu près stable). Une voix nettement plus forte,
+  // soutenue ~0,25 s → on baisse la musique 3,5 s pour que le « Alfred » suivant soit bien entendu.
+  const mv = { base: 0, hot: 0 };
+  function musicVoiceCheck(r) {
+    mv.base = mv.base ? mv.base * 0.985 + r * 0.015 : r;
+    if (r > Math.max(mv.base * 2.5, 0.012)) { if (++mv.hot >= 4) { mv.hot = 0; window.radioVoiceDuck?.(); (window.__duckLog ??= []).push(new Date().toLocaleTimeString() + " " + r.toFixed(3) + " > " + mv.base.toFixed(3)); } }
+    else mv.hot = 0;
+  }
   function voiceLevel(R) {
     const raw = (R?.raw || []).slice().sort((a, b) => b - a);
     if (!raw.length) return null;
@@ -563,6 +586,7 @@
       node.onaudioprocess = (e) => {
         const data = e.inputBuffer.getChannelData(0), rms = ringPush(data);
         if (rawAn) { rawAn.getFloatTimeDomainData(rawBuf); let q2 = 0; for (const v of rawBuf) q2 += v * v; rawRms = Math.sqrt(q2 / rawBuf.length); }
+        if (!open && window.radioPlaying?.()) musicVoiceCheck(rawRms);
         if (rec) (rec.raw ??= []).push(rawRms);
         if (rec) recFeed(data, ctx.sampleRate);
         else if (open) { if (ui.dataset.state === "speak") bargeFeed(rms); }
