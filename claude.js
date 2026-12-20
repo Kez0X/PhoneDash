@@ -222,7 +222,7 @@
       else { voiceNote = " [voix : en retard]"; idP.then((r2) => { if (r2?.name) speaker = r2.name; if (r2) (window.__voiceLate ??= []).push(new Date().toLocaleTimeString() + fmt(r2)); }); }
     }
     window.__lastQuestion = q;
-    try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + voiceNote + (lastLevel ? ` [niveau ${(lastLevel.voice * 1000).toFixed(1)} bruit ${(lastLevel.floor * 1000).toFixed(1)}]` : "") + " · " + (q || "(rien compris)"));
+    try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + voiceNote + (lastLevel ? ` [niveau ${(lastLevel.voice * 1000).toFixed(1)} → voix ×${distFactor().toFixed(2)}]` : "") + " · " + (q || "(rien compris)"));
       (window.__levels ??= []).push({ t: new Date().toLocaleTimeString(), ...lastLevel, q: q.slice(0, 40) }); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
     if (!open) return;
     if (pre && q && isEcho(q)) { (window.__bargeLog ??= []).push("écho ignoré : " + q); return listen(true); } // c'était sa propre voix
@@ -373,6 +373,13 @@
   // ---------- Réponse à voix haute : voix Gemini « Charon », sinon voix Android ----------
   let actx = null, speakId = 0, curSrc = null, lastSaid = "", cutOff = false;
   const voiceVol = () => +(localStorage.getItem("alfred-voice-vol") || 1);
+  // Volume selon la distance : niveau de la voix mesuré au micro (test du 20/12 : bureau ≈ 100–125, canapé ≈ 20–55).
+  // ×1 de près, puis plus fort quand on s'éloigne, jusqu'à ×1,8. Référence réglable : localStorage alfred-near-level.
+  function distFactor() {
+    const lv = lastLevel?.voice; if (!lv) return 1;
+    const near = +(localStorage.getItem("alfred-near-level") || 0.1);
+    return Math.min(1.8, Math.max(1, Math.sqrt(near / lv)));
+  }
   function voiceVolume(q) {
     const t = q.toLowerCase();
     // sa voix seulement si on parle de sa voix (« parle moins fort ») ; « le son », « le volume » = la musique
@@ -405,7 +412,7 @@
       if (id !== speakId) return ok();
       const ctx = audio(); ctx.resume();
       const src = ctx.createBufferSource(), an = ctx.createAnalyser(), g = ctx.createGain(); an.fftSize = 256;
-      g.gain.value = voiceVol();
+      g.gain.value = voiceVol() * distFactor();
       src.buffer = buf; src.connect(an).connect(g).connect(ctx.destination);
       curSrc = src; bargeStart();
       const data = new Uint8Array(an.fftSize);
@@ -431,7 +438,7 @@
   function androidSayOne(msg) {
     return new Promise((ok) => {
       const u = new SpeechSynthesisUtterance(msg);
-      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol());
+      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * distFactor());
       u.onstart = () => bargeStart();
       const v = speechSynthesis.getVoices().find((x) => x.lang?.replace("_", "-").startsWith("fr-FR"));
       if (v) u.voice = v;
