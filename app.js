@@ -275,3 +275,21 @@
   const wanted = pages.findIndex((p) => p.dataset.title.toLowerCase() === (want || "").toLowerCase());
   if (wanted > 0) setTimeout(() => goTo(wanted, false), 300);
 })();
+
+// ---------- Ménage des journaux : tout ce qui a plus de 14 jours est effacé du téléphone ----------
+// (la liste des appareils connus et l'empreinte vocale ne sont pas des journaux : on les garde)
+(() => {
+  const KEEP = 14 * 864e5;
+  const STAMPED = ["watch-log", "speed-tests", "speed-pings", "dash-battery-log"]; // [{ t, … }]
+  const DATED = ["alfred-heard", "alfred-silent"];                                // ["21/12/2026 07:42:05 · …"]
+  const frDate = (s) => { const m = /^(\d\d)\/(\d\d)\/(\d{4})/.exec(s); return m ? new Date(+m[3], m[2] - 1, +m[1]).getTime() : Date.now(); };
+  function clean() {
+    const lim = Date.now() - KEEP;
+    const edit = (k, keep) => { try { const a = JSON.parse(localStorage.getItem(k) || "null"); if (Array.isArray(a)) { const b = a.filter(keep); if (b.length !== a.length) localStorage.setItem(k, JSON.stringify(b)); } } catch {} };
+    STAMPED.forEach((k) => edit(k, (x) => !(x?.t < lim)));
+    DATED.forEach((k) => edit(k, (s) => frDate(String(s)) >= lim));
+    edit("alfred-told", (id) => !(Date.parse(String(id).split("|")[0]) < lim));
+  }
+  clean();
+  setInterval(clean, 6 * 3600e3);
+})();
