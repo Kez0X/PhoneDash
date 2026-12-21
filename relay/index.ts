@@ -400,7 +400,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
       const t0 = Date.now();
       let r: Response;
       try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST", signal: AbortSignal.timeout(deep ? 12000 : 8000),
+        method: "POST", signal: AbortSignal.timeout(model === "gemini-flash-latest" ? 5000 : 8000), // « flash » souvent saturé : vite le repli
         headers: { "Content-Type": "application/json", "x-goog-api-key": keyG },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
