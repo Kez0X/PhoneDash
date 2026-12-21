@@ -351,9 +351,11 @@ async function ask(body: any) {
   if (!keyG) throw new Error("GEMINI_API_KEY manquant");
   // Du plus rapide au plus lent ; « think: 0 » coupe la réflexion (refusé par certains modèles → essai suivant).
   const tries = [
-    ...(env("GEMINI_MODEL") ? [{ model: env("GEMINI_MODEL"), think: true }] : []),
-    { model: "gemini-flash-lite-latest", think: true }, // ~0,5 s
-    { model: "gemini-flash-latest", think: true },
+    // sans réflexion : une conversation n'en a pas besoin, et « flash » avec réflexion mettait 7-9 s
+    ...(env("GEMINI_MODEL") ? [{ model: env("GEMINI_MODEL"), think: false }] : []),
+    { model: "gemini-flash-lite-latest", think: false }, // ~0,5 s
+    { model: "gemini-flash-latest", think: false },
+    { model: "gemini-flash-lite-latest", think: true }, // au cas où la réflexion ne pourrait pas être coupée
   ];
   const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
     .filter((m: any) => m && typeof m.text === "string" && (m.role === "user" || m.role === "model"))
@@ -465,7 +467,7 @@ async function stt(body: any) {
       body: JSON.stringify({ contents: [{ parts: [
         { inlineData: { mimeType: "audio/wav", data: audio } },
         { text: "Orthographe de quelques noms propres, à n'utiliser QUE s'ils sont clairement prononcés (ne remplace jamais un autre mot par l'un d'eux) : Alfred, Oullins, TCL, FIP, Freebox, PrepMyMeal. Transcris mot pour mot ce que dit la personne, en français, et indique si c'est une voix d'homme ou de femme. Réponds en JSON : {\"texte\": \"...\", \"voix\": \"homme\" | \"femme\" | \"inconnu\"}. S'il n'y a pas de parole compréhensible, texte vide." },
-      ] }], generationConfig: { temperature: 0, responseMimeType: "application/json" } }),
+      ] }], generationConfig: { temperature: 0, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } } }),
     }).catch(() => null);
     if (!r?.ok) continue;
     const d = await r.json();

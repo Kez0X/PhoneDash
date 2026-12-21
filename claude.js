@@ -10,6 +10,7 @@
   // mot de réveil : « Alfred » n'importe où ; « Alfre » mal articulé (sans le D) est entendu « offre » :
   // accepté seulement en tout début de phrase (« je t'offre… » ne doit pas le réveiller)
   // « offre / alpha » (Alfre mal articulé) seulement si c'est tout ce qui a été dit (la télé disait « offre spéciale… »)
+  const BYE_RE = /\b(va te reposer|repose[- ]toi|te reposer|[ée]teins[- ]toi|ferme[- ]toi|tais[- ]toi|va dormir|au revoir|bonne nuit|merci,? c'est tout)\b/i;
   const WAKE_RE = /\balfred\b|^(offre|offres|alfa|alpha)$/;
   // Règles de Luka : Alfred ne parle JAMAIS quand Luka n'est pas à la maison, et ne parle que si on l'appelle
   // (ou pour un rappel/minuteur qu'on lui a demandé).
@@ -346,6 +347,7 @@
     const page = pageFor(q);
     if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 550); return; } // après fermeture : le tableau doit être visible pour défiler
     // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
+    if (BYE_RE.test(q) && q.split(/\s+/).length <= 12) return hide();
     if (q.split(/\s+/).length <= 5 && /\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     // réponse longue (recherche web, action) : il dit qu'il s'en occupe, pour ne pas laisser un blanc
     const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, voiceVol() * (0.35 + 0.65 * distT())); speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
@@ -655,6 +657,8 @@
       let r = null;
       const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text, true)); };
       const fire = (t, final) => {
+        // « va te reposer », « éteins-toi »… entendu par Vosk pendant qu'il écoute : il se ferme tout de suite, sans transcription
+        if (open && rec && t && Date.now() - rec.t0 > 300 && BYE_RE.test(t)) { const R = rec; rec = null; timing("au revoir (Vosk) : " + t); hide(); R.resolve(null); return; }
         if (t && final) { const H = (window.__heardFinal ??= []); H.push(new Date().toLocaleTimeString() + " " + t); if (H.length > 300) H.shift(); }
         if (rec && t && Date.now() - rec.t0 > 600) {
           if (/\b(c'est )?(à|a) toi$/.test(t.trim())) rec.kw = true;
