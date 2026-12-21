@@ -655,6 +655,7 @@
       let r = null;
       const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text, true)); };
       const fire = (t, final) => {
+        if (t && final) { const H = (window.__heardFinal ??= []); H.push(new Date().toLocaleTimeString() + " " + t); if (H.length > 300) H.shift(); }
         if (rec && t && Date.now() - rec.t0 > 600) {
           if (/\b(c'est )?(à|a) toi$/.test(t.trim())) rec.kw = true;
           if (final && rec.started && !/^(alfred|\[unk\])$/.test(t.trim())) rec.voskEnd = true;
@@ -709,5 +710,7 @@
     } else lastTicks = wake.ticks;
   }, 6000);
   document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? startWake() : stopWake()));
+  addEventListener("pointerdown", () => { if (wake?.ctx.state === "suspended") wake.ctx.resume().catch(() => {}); }, true);
+  setInterval(() => { if (wake?.ctx.state === "suspended") wake.ctx.resume().catch(() => {}); }, 1000);
   startWake();
 })();
