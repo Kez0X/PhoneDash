@@ -355,11 +355,11 @@ async function ask(body: any) {
   const tries = [
     // Deux vitesses (choix de Luka) : conversation courante sans réflexion (réponse en ~1 s ; « flash » avec réflexion
     // mettait 7-9 s), réflexion seulement quand la demande en a besoin (le téléphone dit « je regarde ça » en attendant).
+    // (flash-lite refuse thinkingBudget 0 → erreur 400 ; réglé par défaut il répond déjà en ~0,7 s)
     ...(deep ? [{ model: "gemini-flash-latest", think: true }] : []),
-    ...(env("GEMINI_MODEL") ? [{ model: env("GEMINI_MODEL"), think: false }] : []),
-    { model: "gemini-flash-lite-latest", think: false }, // ~0,5 s
+    ...(env("GEMINI_MODEL") ? [{ model: env("GEMINI_MODEL"), think: true }] : []),
+    { model: "gemini-flash-lite-latest", think: true }, // ~0,7 s
     { model: "gemini-flash-latest", think: false },
-    { model: "gemini-flash-lite-latest", think: true }, // au cas où la réflexion ne pourrait pas être coupée
   ];
   const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
     .filter((m: any) => m && typeof m.text === "string" && (m.role === "user" || m.role === "model"))
@@ -400,7 +400,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
       const t0 = Date.now();
       let r: Response;
       try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST", signal: AbortSignal.timeout(15000),
+        method: "POST", signal: AbortSignal.timeout(deep ? 12000 : 8000),
         headers: { "Content-Type": "application/json", "x-goog-api-key": keyG },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
@@ -466,12 +466,12 @@ async function stt(body: any) {
   if (!audio || audio.length > 2_000_000) throw new Error("audio absent ou trop long");
   for (const model of ["gemini-flash-lite-latest", "gemini-flash-latest"]) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST", signal: AbortSignal.timeout(15000),
+      method: "POST", signal: AbortSignal.timeout(8000),
       headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },
       body: JSON.stringify({ contents: [{ parts: [
         { inlineData: { mimeType: "audio/wav", data: audio } },
         { text: "Orthographe de quelques noms propres, à n'utiliser QUE s'ils sont clairement prononcés (ne remplace jamais un autre mot par l'un d'eux) : Alfred, Oullins, TCL, FIP, Freebox, PrepMyMeal. Transcris mot pour mot ce que dit la personne, en français, et indique si c'est une voix d'homme ou de femme. Réponds en JSON : {\"texte\": \"...\", \"voix\": \"homme\" | \"femme\" | \"inconnu\"}. S'il n'y a pas de parole compréhensible, texte vide." },
-      ] }], generationConfig: { temperature: 0, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } } }),
+      ] }], generationConfig: { temperature: 0, responseMimeType: "application/json" } }),
     }).catch(() => null);
     if (!r?.ok) continue;
     const d = await r.json();
