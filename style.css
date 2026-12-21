@@ -539,3 +539,5 @@ body.night #radio .r-m { color: #3a4256; }
 .c-face[data-mood="shy"] .blush { top: 74px; width: 58px; height: 24px;
   background: repeating-linear-gradient(115deg, #0000 0 9px, #ffc4ddee 9px 12px), radial-gradient(closest-side, #ff7eb3dd, #ff7eb300); }
 .c-face[data-mood="shy"] .blush.l { left: -2px; } .c-face[data-mood="shy"] .blush.r { left: 82px; }
+.cine-tile.sub { border-color: #e50914; }
+.cine-tile.sub b { color: #ff4d57; }

@@ -15,6 +15,7 @@
     { nom: "Crunchyroll", url: "https://www.crunchyroll.com/fr/", note: "animés, une partie gratuite" },
     { nom: "ADN", url: "https://animationdigitalnetwork.com/", note: "animés, épisodes gratuits" },
     { nom: "YouTube films", url: "https://www.youtube.com/feed/storefront", note: "films gratuits avec pub" },
+    { nom: "Netflix", url: "https://www.netflix.com/browse", note: "notre abonnement", sub: true },
   ];
 
   const page = document.createElement("main");
@@ -23,8 +24,8 @@
   page.dataset.skip = "1"; // pas dans le défilement automatique
   page.innerHTML = `
     <section class="card cine-free">
-      <header class="card-title">Gratuit et légal · touche pour lancer sur le PC</header>
-      <div class="cine-tiles">${FREE.map((f, i) => `<button class="cine-tile" data-free="${i}"><b>${esc(f.nom)}</b><span>${esc(f.note)}</span></button>`).join("")}</div>
+      <header class="card-title">Gratuit + Netflix · touche pour lancer sur le PC</header>
+      <div class="cine-tiles">${FREE.map((f, i) => `<button class="cine-tile${f.sub ? " sub" : ""}" data-free="${i}"><b>${esc(f.nom)}</b><span>${esc(f.note)}</span></button>`).join("")}</div>
     </section>
     <section class="card cine-search">
       <header class="card-title">Où regarder ?</header>
@@ -48,7 +49,7 @@
     return list.map((o) => `<button class="cine-offer ${cls}" data-url="${esc(o.lien)}" data-title="${esc(title)}">${esc(o.nom)} ▶</button>`).join("");
   }
   // abonnements du foyer (localStorage dash-services, ex. ["Netflix"]) : les autres plateformes payantes ne sont pas proposées
-  const mine = (f) => { const own = JSON.parse(localStorage.getItem("dash-services") || "[]").map((n) => n.toLowerCase()); return f.abonnement.filter((o) => own.some((n) => o.nom.toLowerCase().startsWith(n))); };
+  const mine = (f) => { const own = JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]').map((n) => n.toLowerCase()); return f.abonnement.filter((o) => own.some((n) => o.nom.toLowerCase().startsWith(n))); };
   window.cineRender = function render(films) {
     window.DASH_FILMS = films || [];
     const r = $("cine-res");

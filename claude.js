@@ -372,13 +372,13 @@
       const r = await fetch(RELAY, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
-        body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context(), services: JSON.parse(localStorage.getItem("dash-services") || "[]") }),
+        body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context(), services: JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]') }),
       });
       let d = await r.json();
       if (d.error && /demand|overload|UNAVAILABLE|503|timed out/i.test(d.error) && open) { // Gemini saturé : on réessaie une fois
         await new Promise((ok) => setTimeout(ok, 2500));
         d = await fetch(RELAY, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
-          body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context(), services: JSON.parse(localStorage.getItem("dash-services") || "[]") }) }).then((x) => x.json());
+          body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context(), services: JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]') }) }).then((x) => x.json());
       }
       clearTimeout(filler);
       timing("réponse de Gemini reçue");
