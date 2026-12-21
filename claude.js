@@ -374,7 +374,13 @@
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
         body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context(), services: JSON.parse(localStorage.getItem("dash-services") || "[]") }),
       });
-      const d = await r.json(); clearTimeout(filler);
+      let d = await r.json();
+      if (d.error && /demand|overload|UNAVAILABLE|503|timed out/i.test(d.error) && open) { // Gemini saturé : on réessaie une fois
+        await new Promise((ok) => setTimeout(ok, 2500));
+        d = await fetch(RELAY, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
+          body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context(), services: JSON.parse(localStorage.getItem("dash-services") || "[]") }) }).then((x) => x.json());
+      }
+      clearTimeout(filler);
       timing("réponse de Gemini reçue");
       if (d.error) throw new Error(d.error);
       if (/^\s*(\[[^\]]*\]\s*)?\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }

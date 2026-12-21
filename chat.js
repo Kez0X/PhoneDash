@@ -41,9 +41,13 @@
       "Réponds par écrit : pas d'émotion entre crochets, pas de [fin], phrases courtes, tu peux faire une petite liste avec des tirets. Pour un film ou un site, donne l'adresse complète en clair (https://…), JAMAIS au format Markdown [texte](lien) : l'appli ne l'affiche pas.",
       window.lukaHome?.() ? "" : "Luka n'est pas à la maison : ne lance rien qui fasse du bruit sur le téléphone du tableau de bord (musique, minuteur)."].join(" ");
     let d;
-    try { d = await post({ action: "ask", question: q, history, context: ctx, services: JSON.parse(localStorage.getItem("dash-services") || "[]") }); }
+    const ask = () => post({ action: "ask", question: q, history, context: ctx, services: JSON.parse(localStorage.getItem("dash-services") || "[]") });
+    try {
+      d = await ask();
+      if (d.error && /demand|overload|UNAVAILABLE|503|timed out/i.test(d.error)) { await new Promise((r) => setTimeout(r, 3000)); d = await ask(); } // Gemini saturé : on réessaie une fois
+    }
     catch (e) { return reply("Je n'arrive pas à réfléchir pour l'instant (réseau)."); }
-    if (d.error) return reply("Je n'arrive pas à répondre pour l'instant : " + String(d.error).slice(0, 120));
+    if (d.error) return reply(/demand|overload|UNAVAILABLE|503/i.test(d.error) ? "Gemini est saturé en ce moment, réessaie dans une minute." : "Je n'arrive pas à répondre pour l'instant : " + String(d.error).slice(0, 120));
     let text = clean(d.ok.text);
     if (d.ok.films?.length) window.cineRender?.(d.ok.films);
     if (d.ok.confirm) pending = d.ok.confirm;
