@@ -10,7 +10,8 @@
   // mot de réveil : « Alfred » n'importe où ; « Alfre » mal articulé (sans le D) est entendu « offre » :
   // accepté seulement en tout début de phrase (« je t'offre… » ne doit pas le réveiller)
   // « offre / alpha » (Alfre mal articulé) seulement si c'est tout ce qui a été dit (la télé disait « offre spéciale… »)
-  const BYE_RE = /\b(va te reposer|repose[- ]toi|te reposer|[ée]teins[- ]toi|ferme[- ]toi|tais[- ]toi|va dormir|au revoir|bonne nuit|merci,? c'est tout)\b/i;
+  // (pas de \b : il ne considère pas « é » comme une lettre, « éteins-toi » n'était jamais reconnu)
+  const BYE_RE = /(?<![\wÀ-ÿ])(va te reposer|repose[- ]toi|te reposer|[ée]teins[- ]toi|ferme[- ]toi|tais[- ]toi|va dormir|au revoir|bonne nuit|merci,? c'est tout)(?![\wÀ-ÿ])/i;
   const WAKE_RE = /\balfred\b|^(offre|offres|alfa|alpha)$/;
   // Règles de Luka : Alfred ne parle JAMAIS quand Luka n'est pas à la maison, et ne parle que si on l'appelle
   // (ou pour un rappel/minuteur qu'on lui a demandé).
