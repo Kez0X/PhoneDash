@@ -61,6 +61,11 @@
     surprised: { lt: 0,  lb: 0,  tilt: 0,   sl: 1.16, sr: 1.16, rot: 0,  col: "#8ff0ff" },
     curious:   { lt: 18, lb: 0,  tilt: -6,  sl: 1.1,  sr: .9,   rot: 7,  col: "#6fe3ff" },
     sleepy:    { lt: 40, lb: 10, tilt: 4,   sl: 1,    sr: 1,    rot: 0,  col: "#5ab8d6" },
+    shy:       { lt: 30, lb: 30, tilt: 8,   sl: .9,   sr: .9,   rot: 6,  col: "#ffa8c8" }, // timide / gêné : yeux plissés, regard en bas, rose
+    proud:     { lt: 22, lb: 18, tilt: -4,  sl: 1.04, sr: 1.04, rot: -5, col: "#ffd36f" }, // fier : yeux mi-clos satisfaits, doré
+    touched:   { lt: 0,  lb: 44, tilt: 10,  sl: 1.1,  sr: 1.1,  rot: 4,  col: "#ff9ec4" }, // touché, attendri
+    annoyed:   { lt: 38, lb: 8,  tilt: -16, sl: .96,  sr: .96,  rot: 0,  col: "#ffa26f" }, // agacé (gentiment)
+    whisper:   { lt: 26, lb: 14, tilt: 0,   sl: .88,  sr: .88,  rot: 0,  col: "#5fb3d0" }, // il chuchote : petits yeux, couleur douce
   };
   let mood = "neutral", moodT = null;
   function applyMood(m) {
@@ -100,7 +105,8 @@
     if (open) {
       const s = ui.dataset.state, r = Math.random();
       const anywhere = () => look(Math.random() * 2 - 1, Math.random() * 1.6 - 0.8);
-      if (s === "think") { look(0.5 + Math.random() * 0.3, -0.6); wait = 1500; }                        // il cherche, en haut à droite
+      if (mood === "shy") { look(Math.random() * 0.6 - 0.3, 0.6 + Math.random() * 0.2); wait = 700 + Math.random() * 900; } // il n'ose pas regarder
+      else if (s === "think") { look(0.5 + Math.random() * 0.3, -0.6); wait = 1500; }                        // il cherche, en haut à droite
       else if (s === "listen") {
         if (r < 0.5) { anywhere(); wait = 900 + Math.random() * 1400; }                                   // il se promène sur l'écran
         else if (r < 0.8) look(gx * 0.3, gy * 0.3);                                                       // revient un peu vers toi
@@ -251,6 +257,8 @@
       if (r) { voiceNote = fmt(r); if (r.name) speaker = r.name; }
       else { voiceNote = " [voix : en retard]"; idP.then((r2) => { if (r2?.name) speaker = r2.name; if (r2) (window.__voiceLate ??= []).push(new Date().toLocaleTimeString() + fmt(r2)); }); }
     }
+    try { voiceStyle = analyzeStyle(lastPcm); } catch { voiceStyle = null; }
+    if (voiceStyle) voiceNote += ` [style ${voiceStyle.style} voisé ${voiceStyle.voiced.toFixed(2)} f0 ${Math.round(voiceStyle.f0)}]`;
     window.__lastQuestion = q;
     try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + voiceNote + (lastLevel ? ` [niveau ${(lastLevel.voice * 1000).toFixed(1)} → voix ×${distFactor().toFixed(2)}]` : "") + " · " + (q || "(rien compris)"));
       (window.__levels ??= []).push({ t: new Date().toLocaleTimeString(), ...lastLevel, q: q.slice(0, 40) }); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
@@ -272,6 +280,8 @@
       cutOff ? "La personne t'a coupé la parole pendant ta réponse précédente : réponds à ce qu'elle vient de dire, sans reprendre ta réponse." : "",
       window.DASH_PAGES ? `Pages du tableau de bord : ${window.DASH_PAGES.join(", ")} (page affichée : ${window.dashCurrent?.()}).` : "",
       "Conversation : on reste à l'écoute après ta réponse. Si la personne clôt clairement l'échange (merci c'est tout, à plus, bonne nuit, laisse-moi, c'est bon…), réponds brièvement et termine ta réponse par [fin].",
+      "Émotions : commence chaque réponse par ton émotion du moment entre crochets, un seul mot parmi [joie] [timide] [gêné] [triste] [surpris] [curieux] [fier] [touché] [agacé] [fatigué] [neutre] (ex. « [timide] Oh, merci… »). Tu as une petite personnalité : un compliment te rend timide ou touché, une réussite te rend fier, une taquinerie peut t'agacer gentiment. Reste naturel, pas théâtral.",
+      voiceStyle?.style === "chuchote" ? "La personne CHUCHOTE (quelqu'un dort ou se repose peut-être) : réponds très brièvement, sur un ton doux et calme." : voiceStyle?.style === "fort" ? "La personne parle FORT (elle est peut-être loin, ou il y a du bruit) : réponse claire et courte." : "",
       "Très important : tu as pu te réveiller par erreur (télé, conversation entre Luka et Alexandrine, musique). Si la dernière phrase ne t'est visiblement pas adressée (elle parle de quelqu'un d'autre, est coupée au milieu, sans rapport avec toi, ou ressemble à une conversation entre deux personnes), réponds exactement [silence] et rien d'autre.",
       `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
       `Météo : ${t("#w-temp")} ${t("#w-label")}, ${t("#w-extra")}. Prochains jours : ${t("#w-days")}.`,
@@ -350,7 +360,7 @@
     if (BYE_RE.test(q) && q.split(/\s+/).length <= 12) return hide();
     if (q.split(/\s+/).length <= 5 && /\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     // réponse longue (recherche web, action) : il dit qu'il s'en occupe, pour ne pas laisser un blanc
-    const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, voiceVol() * (0.35 + 0.65 * distT())); speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
+    const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, voiceVol() * styleGain() * (0.35 + 0.65 * distT())); if (voiceStyle?.style === "chuchote") u.rate = 0.95; speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
     try {
       const r = await fetch(RELAY, {
         method: "POST",
@@ -360,7 +370,7 @@
       const d = await r.json(); clearTimeout(filler);
       timing("réponse de Gemini reçue");
       if (d.error) throw new Error(d.error);
-      if (/^\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }
+      if (/^\s*(\[[^\]]*\]\s*)?\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
       pending = d.ok.confirm ?? null;
       if (d.ok.local) { // Gemini demande une action sur le téléphone
@@ -450,13 +460,44 @@
   // Volume de sa voix : temporaire (cette conversation) sauf si on demande un réglage permanent
   let tempVoice = null;
   const voiceVol = () => tempVoice ?? +(localStorage.getItem("alfred-voice-vol") || 1);
+  // ---------- Style de la voix (chuchoté / normal / fort), indépendant de la distance ----------
+  // Un chuchotement n'a pas de vibration des cordes vocales (pas de hauteur de voix mesurable) ;
+  // une voix forte est plus aiguë que la voix normale de la personne. Ces deux indices ne dépendent pas du volume
+  // reçu, donc pas de la distance. La distance vient ensuite : volume mesuré / volume attendu pour ce style.
+  let voiceStyle = null; // { style: "chuchote" | "normal" | "fort", voiced, f0 }
+  function analyzeStyle(pcm) { // pcm : Float32Array 16 kHz
+    if (!pcm || pcm.length < 8000) return null;
+    const N = 512, hop = 640, frames = [];
+    for (let i = 0; i + N < pcm.length; i += hop) { let e = 0; for (let k = 0; k < N; k++) e += pcm[i + k] * pcm[i + k]; frames.push({ i, e }); }
+    const sorted = frames.map((f) => f.e).sort((a, b) => b - a), thr = sorted[Math.floor(sorted.length * 0.4)] || 0;
+    let voicedN = 0, speechN = 0; const f0s = [];
+    for (const f of frames) {
+      if (f.e < thr || f.e <= 0) continue; speechN++;
+      let best = 0, lag0 = 0;
+      for (let lag = 40; lag <= 230; lag += 2) { // 70–400 Hz
+        let c = 0; for (let k = 0; k < N - lag; k += 2) c += pcm[f.i + k] * pcm[f.i + k + lag];
+        c = c / (f.e * (N - lag) / N / 2); if (c > best) { best = c; lag0 = lag; }
+      }
+      if (best > 0.5) { voicedN++; f0s.push(16000 / lag0); }
+    }
+    if (speechN < 5) return null;
+    const voiced = voicedN / speechN;
+    const f0 = f0s.length ? f0s.sort((a, b) => a - b)[Math.floor(f0s.length / 2)] : 0;
+    const base = +(localStorage.getItem("alfred-f0-normal") || 0);
+    let style = voiced < 0.22 ? "chuchote" : base && f0 > base * 1.28 ? "fort" : "normal";
+    if (style === "normal" && f0) localStorage.setItem("alfred-f0-normal", (base ? base * 0.9 + f0 * 0.1 : f0).toFixed(1)); // hauteur de voix habituelle
+    return { style, voiced, f0 };
+  }
   // Volume selon la distance : niveau de la voix mesuré au micro (test du 20/12 : bureau ≈ 100–125, canapé ≈ 20–55).
   // ×1 de près, puis plus fort quand on s'éloigne, jusqu'à ×1,8. Référence réglable : localStorage alfred-near-level.
   function distFactor() {
     const lv = lastLevel?.voice; if (!lv) return 1;
-    const near = +(localStorage.getItem("alfred-near-level") || 0.065);
+    // volume attendu de près selon le style : on chuchote ~4× moins fort, on parle fort ~2× plus fort
+    const k = voiceStyle?.style === "chuchote" ? 0.25 : voiceStyle?.style === "fort" ? 2 : 1;
+    const near = +(localStorage.getItem("alfred-near-level") || 0.065) * k;
     return Math.min(1.8, Math.max(1, Math.sqrt(near / lv)));
   }
+  const styleGain = () => voiceStyle?.style === "chuchote" ? 0.35 : voiceStyle?.style === "fort" ? 1.5 : 1; // il chuchote si on chuchote
   const distT = () => (distFactor() - 1) / 0.8; // 0 = tout près, 1 = loin (canapé)
   function voiceVolume(q) {
     const t = q.toLowerCase();
@@ -491,7 +532,7 @@
       if (id !== speakId) return ok();
       const ctx = audio(); ctx.resume();
       const src = ctx.createBufferSource(), an = ctx.createAnalyser(), g = ctx.createGain(); an.fftSize = 256;
-      g.gain.value = voiceVol() * (0.55 + 0.85 * distT()); // voix Gemini : 55 % de près → 140 % de loin
+      g.gain.value = voiceVol() * styleGain() * (0.55 + 0.85 * distT()); // voix Gemini : 55 % de près → 140 % de loin
       src.buffer = buf; src.connect(an).connect(g).connect(ctx.destination);
       curSrc = src; bargeStart();
       const data = new Uint8Array(an.fftSize);
@@ -517,7 +558,7 @@
   function androidSayOne(msg) {
     return new Promise((ok) => {
       const u = new SpeechSynthesisUtterance(msg);
-      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * (0.35 + 0.65 * distT())); // voix du téléphone (max 1) : 35 % de près → 100 % de loin
+      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * styleGain() * (0.35 + 0.65 * distT())); if (voiceStyle?.style === "chuchote") u.rate = 0.95; // voix du téléphone (max 1) : 35 % de près → 100 % de loin
       u.onstart = () => bargeStart();
       const v = speechSynthesis.getVoices().find((x) => x.lang?.replace("_", "-").startsWith("fr-FR"));
       if (v) u.voice = v;
@@ -534,7 +575,12 @@
     if (/\[fin\]\s*$/i.test(msg)) { msg = msg.replace(/\s*\[fin\]\s*$/i, ""); thenListen = false; } // Gemini : la conversation est finie
     askedBack = /\?\s*$/.test(msg);
     setState("speak"); text.textContent = msg;
-    const m = moodOf(msg); feel(m); if (m === "happy" && Math.random() < 0.4) setTimeout(wink, 600);
+    const tag = msg.match(/^\s*\[([a-zéèêàç ]+)\]\s*/i);
+    if (tag) msg = msg.slice(tag[0].length); // émotion choisie par Gemini
+    const EMO = { joie: "happy", content: "happy", timide: "shy", "gêné": "shy", triste: "sad", surpris: "surprised", curieux: "curious", fier: "proud", "touché": "touched", "agacé": "annoyed", fatigué: "sleepy", neutre: "neutral" };
+    let m = (tag && EMO[tag[1].toLowerCase().trim()]) || moodOf(msg);
+    if (voiceStyle?.style === "chuchote" && (m === "neutral" || m === "curious")) m = "whisper";
+    feel(m); if (m === "happy" && Math.random() < 0.4) setTimeout(wink, 600);
     // 1re phrase à part : Doom commence à parler pendant que la suite se prépare
     const today = new Date().toDateString();
     try {
