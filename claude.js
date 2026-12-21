@@ -347,13 +347,15 @@
     if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 550); return; } // après fermeture : le tableau doit être visible pour défiler
     // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
     if (q.split(/\s+/).length <= 5 && /\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
+    // réponse longue (recherche web, action) : il dit qu'il s'en occupe, pour ne pas laisser un blanc
+    const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, voiceVol() * (0.35 + 0.65 * distT())); speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
     try {
       const r = await fetch(RELAY, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
         body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context() }),
       });
-      const d = await r.json();
+      const d = await r.json(); clearTimeout(filler);
       timing("réponse de Gemini reçue");
       if (d.error) throw new Error(d.error);
       if (/^\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }
@@ -372,6 +374,7 @@
       if (d.ok.page && window.DASH_PAGES?.includes(d.ok.page)) { hide(); setTimeout(() => window.dashGoTo(d.ok.page), 550); return; } // Gemini a choisi une page
       say(d.ok.text, true);
     } catch (e) {
+      clearTimeout(filler);
       say(/GEMINI_API_KEY/.test(e.message) ? "Il me manque ma clé Gemini dans le relais." : "Oups, je n'arrive pas à répondre pour l'instant.");
     }
   }
@@ -533,6 +536,9 @@
     // 1re phrase à part : Doom commence à parler pendant que la suite se prépare
     const today = new Date().toDateString();
     try {
+      // voix Gemini : belle mais lente (toute la phrase est générée avant le 1er son, 2-5 s) et quota minuscule
+      // → voix du téléphone par défaut (instantanée) ; localStorage alfred-gemini-voice = "on" pour la remettre
+      if (localStorage.getItem("alfred-gemini-voice") !== "on") throw new Error("voix du téléphone");
       if (localStorage.getItem("doom-tts-off") === today) throw new Error("quota");
       await playBuf(await ttsBuf(msg), id);
     } catch (e) {
