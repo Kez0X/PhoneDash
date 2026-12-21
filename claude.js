@@ -371,7 +371,7 @@
       const r = await fetch(RELAY, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
-        body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context() }),
+        body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context(), services: JSON.parse(localStorage.getItem("dash-services") || "[]") }),
       });
       const d = await r.json(); clearTimeout(filler);
       timing("réponse de Gemini reçue");

@@ -47,6 +47,8 @@
   function offers(list, cls, title) {
     return list.map((o) => `<button class="cine-offer ${cls}" data-url="${esc(o.lien)}" data-title="${esc(title)}">${esc(o.nom)} ▶</button>`).join("");
   }
+  // abonnements du foyer (localStorage dash-services, ex. ["Netflix"]) : les autres plateformes payantes ne sont pas proposées
+  const mine = (f) => { const own = JSON.parse(localStorage.getItem("dash-services") || "[]").map((n) => n.toLowerCase()); return f.abonnement.filter((o) => own.some((n) => o.nom.toLowerCase().startsWith(n))); };
   window.cineRender = function render(films) {
     window.DASH_FILMS = films || [];
     const r = $("cine-res");
@@ -55,9 +57,8 @@
     r.innerHTML = films.slice(0, 4).map((f) => `<div class="cine-film">
       ${f.affiche ? `<img src="${esc(f.affiche)}" alt="" loading="lazy">` : `<div class="cine-noimg">🎬</div>`}
       <div class="cine-info"><b>${esc(f.titre)}</b> <span class="muted small">${esc(f.type)} · ${esc(f.annee ?? "")}</span>
-        <div class="cine-offers">${f.gratuit.length ? offers(f.gratuit, "free", f.titre) : `<span class="muted small">Pas gratuit en ce moment.</span>`}
-        ${f.abonnement.length ? `<span class="muted small">Abonnement :</span>${offers(f.abonnement.slice(0, 4), "sub", f.titre)}` : ""}
-        ${f.location.length ? `<span class="muted small">Location : ${f.location.slice(0, 3).map((o) => esc(o.nom)).join(", ")}</span>` : ""}</div></div></div>`).join("");
+        <div class="cine-offers">${f.gratuit.length ? offers(f.gratuit, "free", f.titre) : (mine(f).length ? "" : `<span class="muted small">Pas disponible sur nos services en ce moment.</span>`)}
+        ${mine(f).length ? `<span class="muted small">Nos abonnements :</span>${offers(mine(f), "sub", f.titre)}` : ""}</div></div></div>`).join("");
   };
   $("cine-form").addEventListener("submit", async (e) => {
     e.preventDefault();

@@ -501,10 +501,14 @@ async function cine(q: string) {
     };
   });
 }
-const cineText = (L: any[]) => L.length ? L.map((f) => `- ${f.titre} (${f.type}, ${f.annee}) : `
-  + (f.gratuit.length ? `GRATUIT sur ${f.gratuit.map((o: any) => `${o.nom} [${o.lien}]`).join(", ")}` : "pas disponible gratuitement")
-  + (f.abonnement.length ? ` ; avec abonnement : ${f.abonnement.map((o: any) => `${o.nom} [${o.lien}]`).join(", ")}` : "")
-  + (f.location.length ? ` ; en location/achat : ${f.location.slice(0, 3).map((o: any) => o.nom).join(", ")}` : "")).join("\n") : "Aucun résultat.";
+// Seulement ce que le foyer peut regarder : les offres gratuites + les abonnements qu'on a (liste envoyée par le téléphone).
+const cineText = (L: any[], owned: string[]) => {
+  const mine = (o: any) => owned.some((n) => o.nom.toLowerCase().startsWith(n.toLowerCase()));
+  return L.length ? L.map((f) => {
+    const ok = [...f.gratuit.map((o: any) => `${o.nom} (gratuit) ${o.lien}`), ...f.abonnement.filter(mine).map((o: any) => `${o.nom} (notre abonnement) ${o.lien}`)];
+    return `- ${f.titre} (${f.type}, ${f.annee}) : ${ok.length ? ok.join(" ; ") : "PAS disponible sur nos services (ni gratuit, ni dans nos abonnements)"}`;
+  }).join("\n") : "Aucun résultat.";
+};
 const FILM_DECL = { name: "cherche_film", description: "Chercher où regarder légalement un film, une série ou un animé en France (gratuit, abonnement, location), avec les liens.", parameters: { type: "OBJECT", properties: { titre: { type: "STRING", description: "Titre du film / de la série / de l'animé" } }, required: ["titre"] } };
 
 const PAGE_DECL = { name: "aller_page", description: "Afficher une page du tableau de bord (quand on te demande de montrer, mettre, retourner sur une page ou un sujet).", parameters: { type: "OBJECT", properties: { page: { type: "STRING", enum: ["Accueil", "Trafic", "Agenda", "Maison", "Réseau", "Débit", "Repas", "Cinéma"], description: "Cinéma = plateformes gratuites et recherche « où regarder » ; Accueil = heure, météo, tenue ; Trafic = TCL ; Agenda = rendez-vous ; Maison = Freebox, Fire TV ; Réseau = Wi-Fi, appareils ; Débit = test de débit, latence, trafic en direct ; Repas = ce soir, menu de la semaine" } }, required: ["page"] } };
@@ -597,6 +601,7 @@ async function ask(body: any) {
   const q0 = String(body.question ?? "");
   const deep = q0.length > 220 || /\b(r[ée]fl[ée]chis|explique|pourquoi|compare|calcule|aide[- ]moi [àa]|organise|planifie|conseille|qu'est-ce que tu en penses|que me conseilles|r[ée]sous|d[ée]taille|analyse|strat[ée]gie|le mieux|meilleure? (fa[çc]on|option|solution))/i.test(q0);
   let films: any[] = [];
+  const owned: string[] = (Array.isArray(body.services) ? body.services : []).map((x: unknown) => String(x).slice(0, 40)).slice(0, 15);
   const tries = [
     // Deux vitesses (choix de Luka) : conversation courante sans réflexion (réponse en ~1 s ; « flash » avec réflexion
     // mettait 7-9 s), réflexion seulement quand la demande en a besoin (le téléphone dit « je regarde ça » en attendant).
@@ -671,7 +676,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
       if (call?.name === "cherche_film" && !noTools) {
         films = await cine(String(call.args?.titre ?? question)).catch(() => []);
         console.log("cine", call.args?.titre, films.length);
-        system += `\n\nOù regarder « ${call.args?.titre} » (catalogues français) :\n${cineText(films)}\nPrivilégie le GRATUIT. Si ce n'est disponible qu'avec un abonnement ou en location, dis-le. Ne propose JAMAIS de site pirate. À l'oral, cite le service sans lire le lien ; par écrit (chat), donne le lien.`;
+        system += `\n\nOù regarder « ${call.args?.titre} » sur NOS services (gratuits${owned.length ? " + nos abonnements : " + owned.join(", ") : ", on n'a aucun abonnement"}) :\n${cineText(films, owned)}\nNe propose QUE ces offres-là : jamais une plateforme où on n'a pas de compte, jamais de location ni d'achat, jamais de site pirate. Si le titre n'y est pas, dis-le simplement en une phrase. À l'oral, cite le service sans lire le lien ; par écrit (chat), donne le lien direct qui ouvre le film.`;
         noTools = true;
         continue;
       }

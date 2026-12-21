@@ -41,7 +41,7 @@
       "Réponds par écrit : pas d'émotion entre crochets, pas de [fin], phrases courtes, tu peux faire une petite liste avec des tirets. Pour un film ou un site, donne l'adresse complète en clair (https://…), JAMAIS au format Markdown [texte](lien) : l'appli ne l'affiche pas.",
       window.lukaHome?.() ? "" : "Luka n'est pas à la maison : ne lance rien qui fasse du bruit sur le téléphone du tableau de bord (musique, minuteur)."].join(" ");
     let d;
-    try { d = await post({ action: "ask", question: q, history, context: ctx }); }
+    try { d = await post({ action: "ask", question: q, history, context: ctx, services: JSON.parse(localStorage.getItem("dash-services") || "[]") }); }
     catch (e) { return reply("Je n'arrive pas à réfléchir pour l'instant (réseau)."); }
     if (d.error) return reply("Je n'arrive pas à répondre pour l'instant : " + String(d.error).slice(0, 120));
     let text = clean(d.ok.text);
