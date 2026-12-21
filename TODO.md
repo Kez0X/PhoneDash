@@ -31,3 +31,10 @@ Liste établie le 19 décembre 2026, pour la session de l'après-midi.
 ## PrepMyMeal
 - [ ] Choisir le menu de la semaine prochaine → liste de courses partagée.
 - [ ] Ajouter de nouvelles recettes au catalogue.
+
+## À faire le 22/12 (noté le 21/12 au soir)
+- [ ] Chat ntfy : mot de passe obligatoire pour les actions (agenda, lancer sur le PC, musique) ; les questions restent libres.
+- [ ] Chat ntfy : Alfred doit toujours tutoyer (il a écrit « Souhaitez-vous »).
+- [ ] Caler les seuils chuchoté / fort sur les relevés « [style …] » des journaux.
+- [ ] PC fixe (Windows) : lui apprendre à ouvrir les films (commande « ouvrir »).
+- [ ] Plus tard : envoyer des fichiers des PC via ntfy (dossiers autorisés, pièce jointe ≤ 15 Mo ou lien temporaire).
