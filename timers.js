@@ -83,6 +83,7 @@
   let ringing = null;
   function ring(x) {
     stopAlarm();
+    if (!window.lukaHome?.()) { (window.__silentLog ??= []).push(`${new Date().toLocaleTimeString()} sonnerie ignorée (Luka absent) : ${x.label || "minuteur"}`); timers = timers.filter((y) => y !== x); save(); render(); return; }
     const ac = new AudioContext();
     const beep = () => {
       for (const d of [0, 0.25, 0.5]) {
@@ -122,7 +123,8 @@
   setInterval(() => {
     const h = new Date().getHours();
     if (h >= 22 || h < 7) return;                         // jamais la nuit
-    if (!(window.DASH_HOME ?? ["?"]).length) return;      // personne à la maison : inutile
+    if (localStorage.getItem("alfred-rdv-reminders") !== "on") return; // règle de Luka : Alfred ne parle que si on le lui a demandé
+    if (!window.lukaHome?.()) return;                     // jamais quand Luka n'est pas là
     for (const e of window.DASH_EVENTS || []) {
       if (e.allDay || e.birthday) continue;
       const mins = (new Date(e.start) - Date.now()) / 60000;

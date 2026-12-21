@@ -35,14 +35,13 @@
       return d;
     } catch (e) { return { error: String(e) }; }
   }
-  const homeNames = (list) => list.filter((d) => PRESENCE.includes(d.name.toLowerCase())).map((d) => who(d.name));
 
   window.addEventListener("dash:network", (e) => {
     const list = e.detail || [], now = Date.now();
     const present = new Set();
     const firstRun = !known;
     known ??= [];
-    const people = homeNames(list);
+    const people = (window.DASH_HOME || []).map(who); // présence lissée (30 min) : un téléphone en veille ne vide pas la maison
     const lukaHome = people.includes("Luka");
     const empty = !people.length;
     const armed = manual || empty;
@@ -60,7 +59,12 @@
           note("arrive", who(d.name));
           if (!lukaHome || manual) notify(`${who(d.name)} est rentré${who(d.name) === "Alexandrine" ? "e" : ""}`, `${who(d.name)} vient d'arriver à la maison (${hm(now)}).`);
         } else if (armed && !QUIET.test(d.name)) {
-          note("connecte", d.name); notify("Un appareil s'est connecté", `${d.name} s'est connecté alors que personne n'est à la maison (${hm(now)}).`, true);
+          // on attend 5 min : si l'un de nous rentre entre-temps (téléphone qui se reconnecte après l'ordi), pas d'alerte
+          const name = d.name, t0 = now;
+          setTimeout(() => {
+            if ((window.DASH_HOME || []).length && !manual) return;
+            note("connecte", name); notify("Un appareil s'est connecté", `${name} s'est connecté alors que personne n'est à la maison (${hm(t0)}).`, true);
+          }, 5 * 60000);
         }
       }
       seen[id] = { name: d.name, last: now, here: true };

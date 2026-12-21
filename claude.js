@@ -9,7 +9,13 @@
   // Mot de réveil « Doom » : pas un mot français, le modèle l'entend « doum », « dom », « doume »…
   // mot de réveil : « Alfred » n'importe où ; « Alfre » mal articulé (sans le D) est entendu « offre » :
   // accepté seulement en tout début de phrase (« je t'offre… » ne doit pas le réveiller)
-  const WAKE_RE = /\balfred\b|^(offre|offres|alfa|alpha)\b/;
+  // « offre / alpha » (Alfre mal articulé) seulement si c'est tout ce qui a été dit (la télé disait « offre spéciale… »)
+  const WAKE_RE = /\balfred\b|^(offre|offres|alfa|alpha)$/;
+  // Règles de Luka : Alfred ne parle JAMAIS quand Luka n'est pas à la maison, et ne parle que si on l'appelle
+  // (ou pour un rappel/minuteur qu'on lui a demandé).
+  const allowed = () => window.lukaHome ? window.lukaHome() : false;
+  const silentLog = (m) => { const L = (window.__silentLog ??= []); L.push(new Date().toLocaleTimeString() + " " + m); if (L.length > 100) L.shift();
+    try { const S = JSON.parse(localStorage.getItem("alfred-silent") || "[]"); S.push(new Date().toLocaleString("fr-FR") + " " + m); localStorage.setItem("alfred-silent", JSON.stringify(S.slice(-40))); } catch {} };
   const VOSK_JS = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js";
   const $ = (id) => document.getElementById(id);
 
@@ -228,7 +234,7 @@
       (window.__levels ??= []).push({ t: new Date().toLocaleTimeString(), ...lastLevel, q: q.slice(0, 40) }); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
     if (!open) return;
     if (pre && q && isEcho(q)) { (window.__bargeLog ??= []).push("écho ignoré : " + q); return listen(true); } // c'était sa propre voix
-    if (!q) return pre ? listen(true) : followUp ? hide() : say("Pardon, je n'ai pas compris.", true);
+    if (!q) return pre ? listen(true) : hide(); // rien compris : il se tait (souvent un faux réveil)
     think(q);
   }
 
@@ -242,6 +248,7 @@
       lastLevel ? `Distance estimée d'après le niveau de sa voix (le téléphone est sur le bureau de Luka ; le canapé est à environ 4-5 m) : ${lastLevel.voice > 0.06 ? "tout près, sans doute au bureau" : lastLevel.voice > 0.035 ? "à quelques mètres, au milieu de la pièce" : "loin, sans doute vers le canapé"}. C'est une estimation, ne donne pas de chiffre précis.` : "",
       cutOff ? "La personne t'a coupé la parole pendant ta réponse précédente : réponds à ce qu'elle vient de dire, sans reprendre ta réponse." : "",
       window.DASH_PAGES ? `Pages du tableau de bord : ${window.DASH_PAGES.join(", ")} (page affichée : ${window.dashCurrent?.()}).` : "",
+      "Très important : tu as pu te réveiller par erreur (télé, conversation entre Luka et Alexandrine, musique). Si la dernière phrase ne t'est visiblement pas adressée (elle parle de quelqu'un d'autre, est coupée au milieu, sans rapport avec toi, ou ressemble à une conversation entre deux personnes), réponds exactement [silence] et rien d'autre.",
       `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
       `Météo : ${t("#w-temp")} ${t("#w-label")}, ${t("#w-extra")}. Prochains jours : ${t("#w-days")}.`,
       o ? `Tenue conseillée ${o.when.toLowerCase()} : ${o.main}${o.extras.length ? ", " + o.extras.join(", ") : ""} (ressenti ${o.lo} à ${o.hi} °C).` : "",
@@ -325,6 +332,7 @@
       });
       const d = await r.json();
       if (d.error) throw new Error(d.error);
+      if (/^\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
       pending = d.ok.confirm ?? null;
       if (d.ok.local) { // Gemini demande une action sur le téléphone
@@ -551,6 +559,7 @@
   window.callDoom = window.callAlfred = call;
   // Annonce spontanée (fin de minuteur, rappel de rendez-vous) : si Alfred est déjà en conversation, on réessaie dans 20 s
   window.alfredAnnounce = function announce(msg) {
+    if (!allowed()) return silentLog("annonce ignorée (Luka absent) : " + msg);
     if (open) return setTimeout(() => announce(msg), 20000);
     show(); chime(); say(msg, false);
   };
@@ -579,7 +588,7 @@
     model = await window.Vosk.createModel(new URL(MODEL_URL, location.href).href);
     return model;
   }
-  let quietUntil = 0, freshRecognizer = null, rawAn = null, rawBuf = null, rawRms = 0;
+  let lastIgn = 0, quietUntil = 0, freshRecognizer = null, rawAn = null, rawBuf = null, rawRms = 0;
   // Niveau de la voix pendant un enregistrement : moyenne des 30 % de blocs les plus forts (brut), et bruit de fond
   // Musique en cours : le micro entend surtout la musique (niveau à peu près stable). Une voix nettement plus forte,
   // soutenue ~0,25 s → on baisse la musique 3,5 s pour que le « Alfred » suivant soit bien entendu.
@@ -612,10 +621,10 @@
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: aec, noiseSuppression: aec && music, autoGainControl: true, channelCount: 1 } });
       const ctx = new AudioContext();
       let r = null;
-      const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text)); };
-      const fire = (t) => { if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 300); }
+      const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text, true)); };
+      const fire = (t, final) => { if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 300); }
         if (t && window.radioPlaying?.()) { const M = (window.__musicHeard ??= []); if (M[M.length - 1]?.slice(9) !== t) M.push(new Date().toLocaleTimeString() + " " + t); if (M.length > 200) M.shift(); }
-        if (!open && Date.now() > quietUntil && WAKE_RE.test(t || "")) call(); };
+        if (!open && Date.now() > quietUntil && (final ? WAKE_RE : /\balfred\b/).test((t || "").trim())) { if (allowed()) call(); else if (Date.now() - lastIgn > 60000) { lastIgn = Date.now(); silentLog("réveil ignoré (Luka absent) : " + t); } } };
       freshRecognizer = () => { try { r?.remove?.(); } catch {} r = music ? new m.KaldiRecognizer(ctx.sampleRate, JSON.stringify(["alfred", "[unk]"])) : new m.KaldiRecognizer(ctx.sampleRate); hook(r); if (wake) wake.r = r; };
       freshRecognizer();
       const node = ctx.createScriptProcessor(4096, 1, 1);

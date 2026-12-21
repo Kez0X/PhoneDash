@@ -72,14 +72,25 @@
       <span class="nm ${d.named ? "" : "unnamed"}" title="${d.named ? "" : "Pas encore renommé dans la Freebox"}">${esc(d.name)}</span>
       <span class="meta">${d.link === "wifi" ? `${band(d.band)}${d.via ? " · " + d.via : ""} ${bars(d.signal)}` : "câble"}</span></div>`).join("");
   }
+  { // présence connue dès le chargement (sinon Alfred se croirait seul pendant le premier relevé)
+    const last = JSON.parse(localStorage.getItem("presence-last") || "{}");
+    window.DASH_HOME = (window.DASH_CONFIG?.presenceDevices || []).filter((n) => Date.now() - (last[n.toLowerCase()] || 0) < 30 * 60000);
+  }
+  // Luka est-il à la maison ? Alfred ne parle jamais quand il n'est pas là.
+  window.lukaHome = () => (window.DASH_HOME || []).some((n) => /luka/i.test(n));
   function renderNetwork(r) {
     if (r.error || !r.ok.main) return;
     const who = (window.DASH_CONFIG?.presenceDevices || []).map((n) => n.toLowerCase());
     if (who.length) {
+      // Présence lissée : les téléphones coupent leur Wi-Fi en veille (parfois 10-20 min) ; on considère
+      // quelqu'un à la maison s'il a été vu sur le réseau dans les 30 dernières minutes.
       const names = [...r.ok.main, ...r.ok.guest].map((d) => d.name.toLowerCase());
-      const home = names.some((n) => who.includes(n));
-      window.DASH_HOME = (window.DASH_CONFIG?.presenceDevices || []).filter((n) => names.includes(n.toLowerCase()));
-      window.dispatchEvent(new CustomEvent("dash:presence", { detail: home }));
+      const last = JSON.parse(localStorage.getItem("presence-last") || "{}"), now = Date.now();
+      for (const n of names) if (who.includes(n)) last[n] = now;
+      localStorage.setItem("presence-last", JSON.stringify(last));
+      window.DASH_HOME = (window.DASH_CONFIG?.presenceDevices || []).filter((n) => now - (last[n.toLowerCase()] || 0) < 30 * 60000);
+      window.DASH_HOME_NOW = (window.DASH_CONFIG?.presenceDevices || []).filter((n) => names.includes(n.toLowerCase()));
+      window.dispatchEvent(new CustomEvent("dash:presence", { detail: window.DASH_HOME.length > 0 }));
     }
     window.dispatchEvent(new CustomEvent("dash:network", { detail: [...r.ok.main, ...r.ok.guest] }));
     $("net-main").innerHTML = devList(r.ok.main, "Aucun appareil");
