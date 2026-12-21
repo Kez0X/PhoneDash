@@ -219,13 +219,19 @@
     if (home.length === 1) return /alexandrine/i.test(home[0]) ? "Alexandrine" : "Luka";
     return "";
   }
+  // Conversation : il ne part que si on le lui dit, si Gemini juge qu'elle est finie ([fin]),
+  // ou après un vrai silence (15 s après une question de sa part, 10 s sinon, une seconde chance comprise).
+  let misses = 0, askedBack = false;
   async function listen(followUp, pre) {
-    if (followUp && ++rounds > 10) return hide();
-    if (!followUp) rounds = 0;
+    if (followUp && ++rounds > 30) return hide();
+    if (!followUp) { rounds = 0; misses = 0; }
     setState("listen");
-    const wav = await record(followUp ? 7000 : 6000, !!pending && !pre, pre);
+    const wav = await record(followUp ? (askedBack ? 9000 : 6000) : 6000, !!pending && !pre, pre);
     if (!open) return;
-    if (!wav) { followUp ? hide() : (closeTimer = setTimeout(hide, 800)); return; }
+    if (!wav) {
+      if (followUp && ++misses <= 1) return listen(true); // on lui laisse encore le temps
+      followUp ? hide() : (closeTimer = setTimeout(hide, 800)); return;
+    }
     setState("think");
     let q = "";
     // empreinte vocale en parallèle de la transcription (sur le téléphone)
@@ -249,7 +255,8 @@
       (window.__levels ??= []).push({ t: new Date().toLocaleTimeString(), ...lastLevel, q: q.slice(0, 40) }); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
     if (!open) return;
     if (pre && q && isEcho(q)) { (window.__bargeLog ??= []).push("écho ignoré : " + q); return listen(true); } // c'était sa propre voix
-    if (!q) return pre ? listen(true) : hide(); // rien compris : il se tait (souvent un faux réveil)
+    if (!q) return pre || (followUp && ++misses <= 2) ? listen(true) : hide(); // rien compris : en conversation il réécoute, sinon il se tait (souvent un faux réveil)
+    misses = 0;
     think(q);
   }
 
@@ -263,6 +270,7 @@
       lastLevel ? `Distance estimée d'après le niveau de sa voix (le téléphone est sur le bureau de Luka ; le canapé est à environ 4-5 m) : ${lastLevel.voice > 0.06 ? "tout près, sans doute au bureau" : lastLevel.voice > 0.035 ? "à quelques mètres, au milieu de la pièce" : "loin, sans doute vers le canapé"}. C'est une estimation, ne donne pas de chiffre précis.` : "",
       cutOff ? "La personne t'a coupé la parole pendant ta réponse précédente : réponds à ce qu'elle vient de dire, sans reprendre ta réponse." : "",
       window.DASH_PAGES ? `Pages du tableau de bord : ${window.DASH_PAGES.join(", ")} (page affichée : ${window.dashCurrent?.()}).` : "",
+      "Conversation : on reste à l'écoute après ta réponse. Si la personne clôt clairement l'échange (merci c'est tout, à plus, bonne nuit, laisse-moi, c'est bon…), réponds brièvement et termine ta réponse par [fin].",
       "Très important : tu as pu te réveiller par erreur (télé, conversation entre Luka et Alexandrine, musique). Si la dernière phrase ne t'est visiblement pas adressée (elle parle de quelqu'un d'autre, est coupée au milieu, sans rapport avec toi, ou ressemble à une conversation entre deux personnes), réponds exactement [silence] et rien d'autre.",
       `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
       `Météo : ${t("#w-temp")} ${t("#w-label")}, ${t("#w-extra")}. Prochains jours : ${t("#w-days")}.`,
@@ -518,6 +526,8 @@
     msg = msg.replace(/\bLuka\b/g, "Lucas"); // prononciation : « Lu-ka » (u français), jamais « Louka »
     const id = ++speakId;
     lastSaid = msg; cutOff = false; barge.armed = false;
+    if (/\[fin\]\s*$/i.test(msg)) { msg = msg.replace(/\s*\[fin\]\s*$/i, ""); thenListen = false; } // Gemini : la conversation est finie
+    askedBack = /\?\s*$/.test(msg);
     setState("speak"); text.textContent = msg;
     const m = moodOf(msg); feel(m); if (m === "happy" && Math.random() < 0.4) setTimeout(wink, 600);
     // 1re phrase à part : Doom commence à parler pendant que la suite se prépare
