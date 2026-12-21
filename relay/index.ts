@@ -394,51 +394,81 @@ function edgeAudio(b: Uint8Array): Uint8Array | null {
   return new TextDecoder().decode(b.subarray(2, 2 + hl)).includes("Path:audio") ? b.subarray(2 + hl) : null;
 }
 const joinBytes = (chunks: Uint8Array[]) => { const n = chunks.reduce((a, c) => a + c.length, 0), out = new Uint8Array(n); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; } return out; };
-function edgeViaWebSocket(text: string, voice: string, rate: string): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    // @ts-ignore : option « headers » propre à Deno
-    const ws = new WebSocket(edgeUrl(), { headers: { "User-Agent": EDGE_UA, Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold" } });
-    ws.binaryType = "arraybuffer";
-    const chunks: Uint8Array[] = [];
-    const timer = setTimeout(() => { try { ws.close(); } catch { /* */ } reject(new Error("délai dépassé")); }, 10000);
-    ws.onopen = () => { for (const m of edgeMessages(text, voice, rate)) ws.send(m); };
-    ws.onmessage = (ev) => {
-      if (typeof ev.data === "string") {
-        if (ev.data.includes("Path:turn.end")) { clearTimeout(timer); try { ws.close(); } catch { /* */ } const out = joinBytes(chunks); out.length ? resolve(out) : reject(new Error("aucun son")); }
-        return;
-      }
-      const a = edgeAudio(new Uint8Array(ev.data as ArrayBuffer)); if (a) chunks.push(a);
-    };
-    ws.onerror = () => { clearTimeout(timer); reject(new Error("connexion refusée (WebSocket)")); };
-  });
-}
-async function edgeViaStream(text: string, voice: string, rate: string): Promise<Uint8Array> {
-  // @ts-ignore : WebSocketStream (Deno)
-  const wss = new WebSocketStream(edgeUrl(), { headers: { "User-Agent": EDGE_UA, Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold" }, signal: AbortSignal.timeout(10000) });
-  const { readable, writable } = await wss.opened;
-  const w = writable.getWriter();
-  for (const m of edgeMessages(text, voice, rate)) await w.write(m);
-  const r = readable.getReader(), chunks: Uint8Array[] = [];
+// Client WebSocket minimal (RFC 6455) au-dessus d'une connexion TLS brute, pour pouvoir envoyer l'en-tête User-Agent.
+// io : { write(u8): Promise<void>, read(): Promise<Uint8Array|null>, close(): void }
+async function rawWsSession(io: { write(u: Uint8Array): Promise<unknown>; read(): Promise<Uint8Array | null>; close(): void }, host: string, path: string, headers: Record<string, string>, messages: string[], onFrame: (f: string | Uint8Array) => boolean) {
+  const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+  const req = `GET ${path} HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n`
+    + Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join("") + "\r\n";
+  await io.write(new TextEncoder().encode(req));
+  let buf = new Uint8Array(0);
+  const more = async () => { const c = await io.read(); if (!c) throw new Error("connexion fermée"); const n = new Uint8Array(buf.length + c.length); n.set(buf); n.set(c, buf.length); buf = n; };
+  // réponse HTTP 101
+  let end;
+  while ((end = findCRLF2(buf)) < 0) await more();
+  const head = new TextDecoder().decode(buf.subarray(0, end));
+  if (!/^HTTP\/1\.1 101/.test(head)) throw new Error("refus : " + head.split("\r\n")[0]);
+  buf = buf.subarray(end + 4);
+  for (const m of messages) await io.write(frame(new TextEncoder().encode(m), 1));
+  // trames du serveur (non masquées) ; fragments réassemblés
+  let frag: Uint8Array | null = null, fragOp = 0;
   while (true) {
-    const { value, done } = await r.read();
-    if (done) break;
-    if (typeof value === "string") { if (value.includes("Path:turn.end")) break; continue; }
-    const a = edgeAudio(value as Uint8Array); if (a) chunks.push(a);
+    while (buf.length < 2) await more();
+    const fin = buf[0] & 0x80, op = buf[0] & 0x0f;
+    let len = buf[1] & 0x7f, off = 2;
+    if (len === 126) { while (buf.length < 4) await more(); len = (buf[2] << 8) | buf[3]; off = 4; }
+    else if (len === 127) { while (buf.length < 10) await more(); len = Number(new DataView(buf.buffer, buf.byteOffset + 2, 8).getBigUint64(0)); off = 10; }
+    while (buf.length < off + len) await more();
+    const payload = buf.slice(off, off + len);
+    buf = buf.subarray(off + len);
+    if (op === 8) return; // fermeture
+    if (op === 9) { await io.write(frame(payload, 10)); continue; } // ping → pong
+    if (op === 10) continue;
+    let data = payload, kind = op;
+    if (op === 0) { const n = new Uint8Array(frag!.length + payload.length); n.set(frag!); n.set(payload, frag!.length); frag = n; if (!fin) continue; data = frag!; kind = fragOp; frag = null; }
+    else if (!fin) { frag = payload; fragOp = op; continue; }
+    if (onFrame(kind === 1 ? new TextDecoder().decode(data) : data)) { try { await io.write(frame(new Uint8Array(0), 8)); } catch { /* */ } return; }
   }
-  try { wss.close(); } catch { /* */ }
-  const out = joinBytes(chunks);
-  if (!out.length) throw new Error("aucun son");
+}
+function findCRLF2(b: Uint8Array) { for (let i = 0; i + 3 < b.length; i++) if (b[i] === 13 && b[i + 1] === 10 && b[i + 2] === 13 && b[i + 3] === 10) return i; return -1; }
+function frame(payload: Uint8Array, op: number) { // trame client : masquée
+  const len = payload.length, mask = crypto.getRandomValues(new Uint8Array(4));
+  const hl = len < 126 ? 2 : len < 65536 ? 4 : 10, out = new Uint8Array(hl + 4 + len);
+  out[0] = 0x80 | op;
+  if (len < 126) out[1] = 0x80 | len;
+  else if (len < 65536) { out[1] = 0x80 | 126; out[2] = len >> 8; out[3] = len & 255; }
+  else { out[1] = 0x80 | 127; new DataView(out.buffer).setBigUint64(2, BigInt(len)); }
+  out.set(mask, hl);
+  for (let i = 0; i < len; i++) out[hl + 4 + i] = payload[i] ^ mask[i & 3];
   return out;
 }
+
+// Supabase (Deno) : son WebSocket n'accepte pas d'en-têtes → connexion TLS brute + WebSocket écrit à la main
 async function edgeTts(text: string, voice: string, rate: string): Promise<Uint8Array> {
-  const errs: string[] = [];
-  for (const [name, fn] of [["websocket", edgeViaWebSocket], ["stream", edgeViaStream]] as const) {
-    if (edgeMode && edgeMode !== name) continue;
-    try { const out = await fn(text, voice, rate); edgeMode = name; return out; }
-    catch (e) { errs.push(`${name} : ${(e as Error).message}`); }
-  }
-  edgeMode = "";
-  throw new Error("voix Microsoft : " + errs.join(" | "));
+  const host = "speech.platform.bing.com";
+  const conn = await Deno.connectTls({ hostname: host, port: 443 });
+  const io = {
+    write: (u: Uint8Array) => conn.write(u),
+    read: async () => { const b = new Uint8Array(65536); const n = await conn.read(b); return n === null ? null : b.subarray(0, n); },
+    close: () => { try { conn.close(); } catch { /* */ } },
+  };
+  const id = crypto.randomUUID().replaceAll("-", "");
+  const path = `/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${EDGE_TOKEN}&ConnectionId=${id}&Sec-MS-GEC=${edgeToken()}&Sec-MS-GEC-Version=${EDGE_VERSION}`;
+  const chunks: Uint8Array[] = [];
+  const timer = setTimeout(() => io.close(), 10000);
+  try {
+    await rawWsSession(io, host, path, { "User-Agent": EDGE_UA, Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold", Pragma: "no-cache", "Cache-Control": "no-cache" },
+      edgeMessages(text, voice, rate), (f) => {
+        if (typeof f === "string") return f.includes("Path:turn.end");
+        const a = edgeAudio(f); if (a) chunks.push(a);
+        return false;
+      });
+  } catch (e) { throw new Error("voix Microsoft : " + (e as Error).message); }
+  finally { clearTimeout(timer); io.close(); }
+  const out = joinBytes(chunks);
+  if (!out.length) throw new Error("voix Microsoft : aucun son");
+  edgeMode = "tls";
+  return out;
 }
 const b64 = (u8: Uint8Array) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 
