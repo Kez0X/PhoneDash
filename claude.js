@@ -23,7 +23,7 @@
   // ---------- Écran ----------
   const ui = document.createElement("div");
   ui.id = "claude";
-  ui.innerHTML = `<div class="c-face"><div class="c-eye l"><i class="lt"></i><i class="lb"></i></div><div class="c-eye r"><i class="lt"></i><i class="lb"></i></div></div>
+  ui.innerHTML = `<div class="c-face"><div class="c-eye l"><i class="lt"></i><i class="lb"></i></div><div class="c-eye r"><i class="lt"></i><i class="lb"></i></div><b class="blush l"></b><b class="blush r"></b></div>
     <div class="c-dots"><i></i><i></i><i></i></div>`;
   document.body.appendChild(ui);
   const face = ui.querySelector(".c-face"), text = { set textContent(v) {} }; // plus de texte : juste les yeux
@@ -61,7 +61,9 @@
     surprised: { lt: 0,  lb: 0,  tilt: 0,   sl: 1.16, sr: 1.16, rot: 0,  col: "#8ff0ff" },
     curious:   { lt: 18, lb: 0,  tilt: -6,  sl: 1.1,  sr: .9,   rot: 7,  col: "#6fe3ff" },
     sleepy:    { lt: 40, lb: 10, tilt: 4,   sl: 1,    sr: 1,    rot: 0,  col: "#5ab8d6" },
-    shy:       { lt: 30, lb: 30, tilt: 8,   sl: .9,   sr: .9,   rot: 6,  col: "#ffa8c8" }, // timide / gêné : yeux plissés, regard en bas, rose
+    shy:       { lt: 6,  lb: 58, tilt: 6,   sl: .82,  sr: .82,  rot: 7,  col: "#ffb3d6" }, // timide (kawaii) : yeux ^ ^, joues roses, tremblote, regard fuyant
+    love:      { lt: 0,  lb: 0,  tilt: 0,   sl: 1,    sr: 1,    rot: -3, col: "#ff5c8a" }, // amoureux / adore : yeux en cœur qui battent
+    excited:   { lt: 0,  lb: 0,  tilt: 0,   sl: 1.2,  sr: 1.2,  rot: 0,  col: "#7dffb2" }, // excité : grands yeux brillants qui sautillent
     proud:     { lt: 22, lb: 18, tilt: -4,  sl: 1.04, sr: 1.04, rot: -5, col: "#ffd36f" }, // fier : yeux mi-clos satisfaits, doré
     touched:   { lt: 0,  lb: 44, tilt: 10,  sl: 1.1,  sr: 1.1,  rot: 4,  col: "#ff9ec4" }, // touché, attendri
     annoyed:   { lt: 38, lb: 8,  tilt: -16, sl: .96,  sr: .96,  rot: 0,  col: "#ffa26f" }, // agacé (gentiment)
@@ -69,7 +71,7 @@
   };
   let mood = "neutral", moodT = null;
   function applyMood(m) {
-    const v = MOODS[m] || MOODS.neutral; mood = m;
+    const v = MOODS[m] || MOODS.neutral; mood = m; face.dataset.mood = m; // le CSS ajoute joues, cœurs, reflets…
     const st = face.style;
     st.setProperty("--lt", v.lt + "%"); st.setProperty("--lb", v.lb + "%"); st.setProperty("--tilt", v.tilt + "deg");
     st.setProperty("--sl", v.sl); st.setProperty("--sr", v.sr); st.setProperty("--rot", v.rot + "deg"); st.setProperty("--col", v.col);
@@ -281,7 +283,7 @@
       cutOff ? "La personne t'a coupé la parole pendant ta réponse précédente : réponds à ce qu'elle vient de dire, sans reprendre ta réponse." : "",
       window.DASH_PAGES ? `Pages du tableau de bord : ${window.DASH_PAGES.join(", ")} (page affichée : ${window.dashCurrent?.()}).` : "",
       "Conversation : on reste à l'écoute après ta réponse. Si la personne clôt clairement l'échange (merci c'est tout, à plus, bonne nuit, laisse-moi, c'est bon…), réponds brièvement et termine ta réponse par [fin].",
-      "Émotions : commence chaque réponse par ton émotion du moment entre crochets, un seul mot parmi [joie] [timide] [gêné] [triste] [surpris] [curieux] [fier] [touché] [agacé] [fatigué] [neutre] (ex. « [timide] Oh, merci… »). Tu as une petite personnalité : un compliment te rend timide ou touché, une réussite te rend fier, une taquinerie peut t'agacer gentiment. Reste naturel, pas théâtral.",
+      "Émotions : commence chaque réponse par ton émotion du moment entre crochets, un seul mot parmi [joie] [timide] [gêné] [triste] [surpris] [curieux] [fier] [touché] [amoureux] [excité] [agacé] [fatigué] [neutre] (ex. « [timide] Oh, merci… »). Tu as une petite personnalité : un compliment te rend timide ou touché, une déclaration affectueuse (« je t'adore ») te rend amoureux, une bonne nouvelle ou un projet sympa t'excite, une réussite te rend fier, une taquinerie peut t'agacer gentiment. Reste naturel, pas théâtral.",
       voiceStyle?.style === "chuchote" ? "La personne CHUCHOTE (quelqu'un dort ou se repose peut-être) : réponds très brièvement, sur un ton doux et calme." : voiceStyle?.style === "fort" ? "La personne parle FORT (elle est peut-être loin, ou il y a du bruit) : réponse claire et courte." : "",
       "Très important : tu as pu te réveiller par erreur (télé, conversation entre Luka et Alexandrine, musique). Si la dernière phrase ne t'est visiblement pas adressée (elle parle de quelqu'un d'autre, est coupée au milieu, sans rapport avec toi, ou ressemble à une conversation entre deux personnes), réponds exactement [silence] et rien d'autre.",
       `Nous sommes le ${new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}.`,
@@ -585,7 +587,7 @@
     setState("speak"); text.textContent = msg;
     const tag = msg.match(/^\s*\[([a-zéèêàç ]+)\]\s*/i);
     if (tag) msg = msg.slice(tag[0].length); // émotion choisie par Gemini
-    const EMO = { joie: "happy", content: "happy", timide: "shy", "gêné": "shy", triste: "sad", surpris: "surprised", curieux: "curious", fier: "proud", "touché": "touched", "agacé": "annoyed", fatigué: "sleepy", neutre: "neutral" };
+    const EMO = { joie: "happy", content: "happy", timide: "shy", "gêné": "shy", amoureux: "love", adore: "love", "excité": "excited", impatient: "excited", triste: "sad", surpris: "surprised", curieux: "curious", fier: "proud", "touché": "touched", "agacé": "annoyed", fatigué: "sleepy", neutre: "neutral" };
     let m = (tag && EMO[tag[1].toLowerCase().trim()]) || moodOf(msg);
     if (voiceStyle?.style === "chuchote" && (m === "neutral" || m === "curious")) m = "whisper";
     feel(m); if (m === "happy" && Math.random() < 0.4) setTimeout(wink, 600);

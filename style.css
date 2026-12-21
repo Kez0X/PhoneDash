@@ -502,3 +502,31 @@ body.night #radio .r-m { color: #3a4256; }
 .cine-offer { font-size: 13px; padding: 4px 8px; }
 .cine-offer.sub { background: #2a3247; color: inherit; }
 .cine-toast { background: #1d2333; border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+
+/* ---------- Émotions kawaii ---------- */
+.c-face { position: relative; }
+.c-face .blush { position: absolute; top: 96px; width: 54px; height: 20px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, #ff7eb3cc, #ff7eb300); opacity: 0; transition: opacity .45s; }
+.c-face .blush.l { left: 5px; } .c-face .blush.r { left: 115px; }
+.c-face[data-mood="shy"] .blush, .c-face[data-mood="love"] .blush, .c-face[data-mood="touched"] .blush { opacity: 1; }
+/* petits reflets brillants dans les yeux */
+.c-eye::after { content: ""; position: absolute; top: 16%; left: 22%; width: 26%; height: 15%; border-radius: 50%;
+  background: #fff; opacity: 0; transition: opacity .3s; }
+.c-face[data-mood="shy"] .c-eye::after, .c-face[data-mood="excited"] .c-eye::after, .c-face[data-mood="touched"] .c-eye::after { opacity: .85; }
+/* timide : les yeux se rapprochent et tremblotent, les joues rosissent par vagues */
+.c-face[data-mood="shy"] { gap: 30px; }
+.c-face[data-mood="shy"] .c-eye { animation: kw-shiver .38s ease-in-out infinite alternate; }
+.c-face[data-mood="shy"] .blush { animation: kw-blush 1.6s ease-in-out infinite; }
+@keyframes kw-shiver { from { translate: -1.5px 0; } to { translate: 1.5px 1px; } }
+@keyframes kw-blush { 50% { opacity: .55; scale: 1.15; } }
+/* amoureux : yeux en cœur qui battent */
+.c-face[data-mood="love"] .c-eye { height: 80px; width: 86px; border-radius: 0;
+  clip-path: polygon(50% 100%, 6% 54%, 0 30%, 4% 12%, 18% 2%, 34% 2%, 50% 18%, 66% 2%, 82% 2%, 96% 12%, 100% 30%, 94% 54%);
+  animation: kw-beat .9s ease-in-out infinite; }
+.c-face[data-mood="love"] .c-eye i { display: none; }
+@keyframes kw-beat { 0%, 60%, 100% { scale: 1; } 20% { scale: 1.14; } 40% { scale: 1.04; } }
+/* excité : il sautille */
+.c-face[data-mood="excited"] .c-eye { animation: kw-hop .45s cubic-bezier(.3,1.6,.5,1) infinite alternate; }
+@keyframes kw-hop { to { translate: 0 -10px; } }
+.c-face[data-mood="shy"] .blush.r { left: 99px; }
+.c-face[data-mood="shy"] .blush { top: 100px; }

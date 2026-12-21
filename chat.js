@@ -38,7 +38,7 @@
     }
     const ctx = [window.alfredContext?.() || "",
       "IMPORTANT : cette conversation se passe PAR ÉCRIT, dans l'appli ntfy du téléphone de Luka (il n'est peut-être pas à la maison). C'est Luka qui écrit.",
-      "Réponds par écrit : pas d'émotion entre crochets, pas de [fin], phrases courtes, tu peux faire une petite liste avec des tirets. Pour un film ou un site, donne le LIEN complet.",
+      "Réponds par écrit : pas d'émotion entre crochets, pas de [fin], phrases courtes, tu peux faire une petite liste avec des tirets. Pour un film ou un site, donne l'adresse complète en clair (https://…), JAMAIS au format Markdown [texte](lien) : l'appli ne l'affiche pas.",
       window.lukaHome?.() ? "" : "Luka n'est pas à la maison : ne lance rien qui fasse du bruit sur le téléphone du tableau de bord (musique, minuteur)."].join(" ");
     let d;
     try { d = await post({ action: "ask", question: q, history, context: ctx }); }
