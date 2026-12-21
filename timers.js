@@ -123,7 +123,7 @@
   setInterval(() => {
     const h = new Date().getHours();
     if (h >= 22 || h < 7) return;                         // jamais la nuit
-    if (localStorage.getItem("alfred-rdv-reminders") !== "on") return; // règle de Luka : Alfred ne parle que si on le lui a demandé
+    if (localStorage.getItem("alfred-rdv-reminders") === "off") return; // demandé par Luka : rappels de RDV, seulement s'il est là
     if (!window.lukaHome?.()) return;                     // jamais quand Luka n'est pas là
     for (const e of window.DASH_EVENTS || []) {
       if (e.allDay || e.birthday) continue;
