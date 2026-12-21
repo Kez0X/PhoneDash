@@ -264,10 +264,46 @@ async function webSearch(q: string) {
   } catch { return "Recherche indisponible."; }
 }
 
-const PAGE_DECL = { name: "aller_page", description: "Afficher une page du tableau de bord (quand on te demande de montrer, mettre, retourner sur une page ou un sujet).", parameters: { type: "OBJECT", properties: { page: { type: "STRING", enum: ["Accueil", "Trafic", "Agenda", "Maison", "Réseau", "Débit", "Repas"], description: "Accueil = heure, météo, tenue ; Trafic = TCL ; Agenda = rendez-vous ; Maison = Freebox, Fire TV ; Réseau = Wi-Fi, appareils ; Débit = test de débit, latence, trafic en direct ; Repas = ce soir, menu de la semaine" } }, required: ["page"] } };
+// ---------- Cinéma : où regarder un film, une série, un animé (catalogues FR, via JustWatch) ----------
+// Plateformes que les ordinateurs ont le droit d'ouvrir (services légaux) : le lien doit venir de l'une d'elles.
+const STREAM_HOSTS = /^https:\/\/([\w-]+\.)*(tf1\.fr|tf1plus\.fr|m6\.fr|m6plus\.fr|6play\.fr|france\.tv|arte\.tv|pluto\.tv|rakuten\.tv|crunchyroll\.com|animationdigitalnetwork\.com|adn\.fr|youtube\.com|netflix\.com|primevideo\.com|amazon\.fr|disneyplus\.com|canalplus\.com|max\.com|paramountplus\.com|apple\.com|molotov\.tv|filmo\.fr|lacinetek\.com|mubi\.com|justwatch\.com)(\/|$)/;
+async function cine(q: string) {
+  const query = `query S($q:String!,$c:Country!,$l:Language!){popularTitles(country:$c,first:5,filter:{searchQuery:$q}){edges{node{objectType content(country:$c,language:$l){title originalReleaseYear posterUrl fullPath shortDescription} offers(country:$c,platform:WEB){monetizationType standardWebURL package{clearName}}}}}}`;
+  const d = await fetch("https://apis.justwatch.com/graphql", {
+    method: "POST", signal: AbortSignal.timeout(8000),
+    headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" },
+    body: JSON.stringify({ operationName: "S", variables: { q: q.slice(0, 120), c: "FR", l: "fr" }, query }),
+  }).then((r) => r.json());
+  return (d?.data?.popularTitles?.edges ?? []).map((e: any) => {
+    const n = e.node, c = n.content ?? {};
+    const group = (types: string[]) => {
+      const seen = new Set<string>(), out: { nom: string; lien: string }[] = [];
+      for (const o of n.offers ?? []) {
+        const nom = String(o.package?.clearName ?? ""), lien = String(o.standardWebURL ?? "");
+        if (!types.includes(o.monetizationType) || seen.has(nom) || !lien) continue;
+        seen.add(nom); out.push({ nom, lien });
+      }
+      return out;
+    };
+    return {
+      titre: c.title, annee: c.originalReleaseYear, type: n.objectType === "SHOW" ? "série" : "film",
+      affiche: c.posterUrl ? "https://images.justwatch.com" + String(c.posterUrl).replace("{profile}", "s332").replace("{format}", "webp") : "",
+      fiche: c.fullPath ? "https://www.justwatch.com" + c.fullPath : "", resume: String(c.shortDescription ?? "").slice(0, 300),
+      gratuit: group(["FREE", "ADS"]), abonnement: group(["FLATRATE", "FLATRATE_AND_BUY"]), location: group(["RENT", "BUY"]),
+    };
+  });
+}
+const cineText = (L: any[]) => L.length ? L.map((f) => `- ${f.titre} (${f.type}, ${f.annee}) : `
+  + (f.gratuit.length ? `GRATUIT sur ${f.gratuit.map((o: any) => `${o.nom} [${o.lien}]`).join(", ")}` : "pas disponible gratuitement")
+  + (f.abonnement.length ? ` ; avec abonnement : ${f.abonnement.map((o: any) => `${o.nom} [${o.lien}]`).join(", ")}` : "")
+  + (f.location.length ? ` ; en location/achat : ${f.location.slice(0, 3).map((o: any) => o.nom).join(", ")}` : "")).join("\n") : "Aucun résultat.";
+const FILM_DECL = { name: "cherche_film", description: "Chercher où regarder légalement un film, une série ou un animé en France (gratuit, abonnement, location), avec les liens.", parameters: { type: "OBJECT", properties: { titre: { type: "STRING", description: "Titre du film / de la série / de l'animé" } }, required: ["titre"] } };
+
+const PAGE_DECL = { name: "aller_page", description: "Afficher une page du tableau de bord (quand on te demande de montrer, mettre, retourner sur une page ou un sujet).", parameters: { type: "OBJECT", properties: { page: { type: "STRING", enum: ["Accueil", "Trafic", "Agenda", "Maison", "Réseau", "Débit", "Repas", "Cinéma"], description: "Cinéma = plateformes gratuites et recherche « où regarder » ; Accueil = heure, météo, tenue ; Trafic = TCL ; Agenda = rendez-vous ; Maison = Freebox, Fire TV ; Réseau = Wi-Fi, appareils ; Débit = test de débit, latence, trafic en direct ; Repas = ce soir, menu de la semaine" } }, required: ["page"] } };
 
 const PHONE_DECL = { name: "action_telephone", description: "Agir sur le téléphone du tableau de bord : minuteur, alarme ou rappel sonore à une heure précise (ex. « 15 min avant le prochain bus » : calcule l'heure à partir des passages du bus fournis), radio ou musique YouTube (lancer, arrêter, volume — radio_stop arrête aussi YouTube), volume de ta voix, annuler les minuteurs ; et les ordinateurs de la maison : video_ordi lance une vidéo YouTube en plein écran sur un ordinateur, ordi le pilote (pause, lecture, son, fermer la vidéo, allumer).", parameters: { type: "OBJECT", properties: {
-  type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "youtube", "radio_stop", "volume_radio", "volume_voix", "video_ordi", "ordi"] },
+  type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "youtube", "radio_stop", "volume_radio", "volume_voix", "video_ordi", "ordi", "film_ordi"] },
+  lien: { type: "STRING", description: "film_ordi : le lien EXACT d'une offre trouvée par cherche_film (ou listée dans « Derniers films trouvés ») à ouvrir en plein écran sur l'ordinateur" },
   cible: { type: "STRING", enum: ["fixe", "portable"], description: "video_ordi/ordi : portable = le PC portable de Luka (« le PC », « l'ordi », « l'ordi portable », « le laptop ») : c'est le choix PAR DÉFAUT ; fixe = le PC fixe au-dessus du tableau de bord, seulement si on dit « le fixe » (il n'a pas de haut-parleurs). « Mon portable » tout court ou « le téléphone » = le téléphone, pas un ordinateur." },
   commande: { type: "STRING", enum: ["pause", "lecture", "plus_fort", "moins_fort", "couper_son", "remettre_son", "regler_volume", "fermer", "allumer"], description: "ordi : ce qu'il faut faire sur l'ordinateur. couper_son = muet ; remettre_son = enlever le muet (« démute », « découpe le son », « remets le son ») ; regler_volume = mettre le son à un niveau précis (champ niveau en % : « à la moitié » = 50) ; fermer = fermer la vidéo." },
   recherche: { type: "STRING", description: "video_ordi : la vidéo à chercher sur YouTube (« bande-annonce Dune 2 », « dernier épisode de Popcorn »). youtube : ce qu'il faut chercher (artiste, titre, album, ambiance précise : « Daft Punk Around the World », « playlist jazz manouche »). radio = un style général (jazz, rock…) ; youtube = un artiste, un morceau, un album ou une demande précise." },
@@ -352,6 +388,7 @@ async function ask(body: any) {
   // Du plus rapide au plus lent ; « think: 0 » coupe la réflexion (refusé par certains modèles → essai suivant).
   const q0 = String(body.question ?? "");
   const deep = q0.length > 220 || /\b(r[ée]fl[ée]chis|explique|pourquoi|compare|calcule|aide[- ]moi [àa]|organise|planifie|conseille|qu'est-ce que tu en penses|que me conseilles|r[ée]sous|d[ée]taille|analyse|strat[ée]gie|le mieux|meilleure? (fa[çc]on|option|solution))/i.test(q0);
+  let films: any[] = [];
   const tries = [
     // Deux vitesses (choix de Luka) : conversation courante sans réflexion (réponse en ~1 s ; « flash » avec réflexion
     // mettait 7-9 s), réflexion seulement quand la demande en a besoin (le téléphone dit « je regarde ça » en attendant).
@@ -383,7 +420,7 @@ Informations du tableau de bord : ${ctx}${await news(question)}
 Nous sommes le ${fmt(parisNow() + ":00+01:00")} (heure de Paris, ${parisNow()}).
 ${agendaText}
 Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.
-Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Mais SEULEMENT si la dernière phrase le demande explicitement (mets, lance, règle, coupe, enlève…) : une question (« dans combien de temps passe le bus ? », « tu as mis l'alarme ? ») appelle une réponse orale, jamais une action. Ne refais pas une action déjà faite plus tôt dans la conversation. Une vidéo, un film, une bande-annonce, ou n'importe quoi « sur le PC / l'ordi / l'écran / le portable » → video_ordi (jamais youtube, qui joue seulement le son sur le téléphone) ; une musique sans ordinateur mentionné → youtube ou radio sur le téléphone. Après une vidéo lancée sur un ordinateur, la suite de la conversation (« le son », « coupe », « pause », « monte », « à la moitié »…) concerne CET ordinateur (type ordi, même cible), pas le téléphone.
+Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Mais SEULEMENT si la dernière phrase le demande explicitement (mets, lance, règle, coupe, enlève…) : une question (« dans combien de temps passe le bus ? », « tu as mis l'alarme ? ») appelle une réponse orale, jamais une action. Ne refais pas une action déjà faite plus tôt dans la conversation. Un FILM, une SÉRIE ou un ANIMÉ à regarder (« je veux regarder X », « mets X sur le PC ») → d'abord cherche_film, puis, si on te demande de le lancer, action_telephone type film_ordi avec le lien exact d'une offre (gratuite de préférence ; jamais de site pirate). Une vidéo YouTube, une bande-annonce, ou n'importe quelle autre vidéo « sur le PC / l'ordi / l'écran / le portable » → video_ordi (jamais youtube, qui joue seulement le son sur le téléphone) ; une musique sans ordinateur mentionné → youtube ou radio sur le téléphone. Après une vidéo lancée sur un ordinateur, la suite de la conversation (« le son », « coupe », « pause », « monte », « à la moitié »…) concerne CET ordinateur (type ordi, même cible), pas le téléphone.
 Les horaires des prochains bus sont dans les informations du tableau de bord : pour « dans combien de temps », calcule l'écart avec l'heure actuelle.
 C'est une conversation : réponds naturellement, enchaîne sur ce qui vient d'être dit, et pose une question de relance seulement si c'est vraiment utile.
 Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le plus probable ; si vraiment c'est incompréhensible, demande de répéter.`;
@@ -405,7 +442,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents,
-          ...(noTools ? {} : { tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL, PAGE_DECL, PHONE_DECL] }] }),
+          ...(noTools ? {} : { tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL, PAGE_DECL, PHONE_DECL, FILM_DECL] }] }),
           ...(forced && !noTools ? { toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["action_telephone"] } } } : {}),
                     generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
@@ -423,6 +460,13 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
         noTools = true;
         continue;
       }
+      if (call?.name === "cherche_film" && !noTools) {
+        films = await cine(String(call.args?.titre ?? question)).catch(() => []);
+        console.log("cine", call.args?.titre, films.length);
+        system += `\n\nOù regarder « ${call.args?.titre} » (catalogues français) :\n${cineText(films)}\nPrivilégie le GRATUIT. Si ce n'est disponible qu'avec un abonnement ou en location, dis-le. Ne propose JAMAIS de site pirate. À l'oral, cite le service sans lire le lien ; par écrit (chat), donne le lien.`;
+        noTools = true;
+        continue;
+      }
       if (call?.name === "action_telephone") return { text: parts.map((p: any) => p.text ?? "").join("").trim(), local: call.args ?? {}, model };
       if (call?.name === "aller_page") return { text: "Voilà.", page: String(call.args?.page ?? ""), model };
       if (call && ag) {
@@ -432,7 +476,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
       }
       const text = parts.map((p: any) => p.text ?? "").join("").trim();
       if (phoneOrder && !forced && !noTools) { forced = true; step--; continue; } // ordre sans action : on redemande en imposant l'outil
-      return { text: text || "Désolé, je n'ai pas de réponse.", model, think };
+      return { text: text || "Désolé, je n'ai pas de réponse.", model, think, ...(films.length ? { films } : {}) };
     }
   }
   throw new Error(errs.join(" | "));
@@ -537,13 +581,13 @@ Deno.serve(async (req) => {
   if (body.action === "notify") { // ntfy refuse les envois depuis un navigateur : on passe par ici
     const topic = String(body.topic ?? "");
     if (!/^[\w-]{10,64}$/.test(topic)) return json({ error: "canal invalide" }, 400);
-    const r = await fetch("https://ntfy.sh/" + topic, { method: "POST", body: String(body.msg ?? "").slice(0, 1000),
+    const r = await fetch("https://ntfy.sh/" + topic, { method: "POST", body: String(body.msg ?? "").slice(0, 3000),
       headers: { Title: String(body.title ?? "PhoneDash").normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 120), Tags: String(body.tags ?? "house"), Priority: String(body.priority ?? "default") } }).catch(() => null);
     return json(r?.ok ? { ok: true } : { error: "ntfy " + (r?.status ?? "réseau") }, r?.ok ? 200 : 502);
   }
   if (body.action === "pc") { // commandes vers les ordinateurs (canal ntfy secret, écouté par alfred-pc sur chaque ordi)
     const topic = String(body.topic ?? ""), cible = String(body.cible ?? ""), cmd = String(body.cmd ?? "");
-    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable)$/.test(cible) || !/^(video|pause|lecture|plus_fort|moins_fort|couper_son|remettre_son|regler_volume|fermer|allumer)$/.test(cmd))
+    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable)$/.test(cible) || !/^(video|ouvrir|pause|lecture|plus_fort|moins_fort|couper_son|remettre_son|regler_volume|fermer|allumer)$/.test(cmd))
       return json({ error: "commande invalide" }, 400);
     const mac = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(String(body.mac ?? "")) ? String(body.mac).toLowerCase() : "";
     let online: boolean | null = null, wol = false;
@@ -551,12 +595,17 @@ Deno.serve(async (req) => {
       const hosts = await fbxAuth("/lan/browser/pub/").catch(() => null);
       const h = (hosts ?? []).find((x: any) => String(x.l2ident?.id ?? "").toLowerCase() === mac);
       online = h ? !!h.active : null;
-      if ((cmd === "video" || cmd === "allumer") && online !== true)
+      if ((cmd === "video" || cmd === "ouvrir" || cmd === "allumer") && online !== true)
         wol = await fbxPost("/lan/wol/pub/", { mac, password: "" }).then(() => true, (e) => { console.log("wol", (e as Error).message); return false; });
     }
     if (cmd === "allumer") return json({ ok: { online, wol } });
     let msg: Record<string, unknown> = { cible, cmd };
     if (cmd === "regler_volume") msg.niveau = Math.max(0, Math.min(100, Math.round(Number(body.niveau) || 50)));
+    if (cmd === "ouvrir") {
+      const url = String(body.url ?? "");
+      if (!STREAM_HOSTS.test(url)) return json({ error: "lien refusé" }, 400);
+      msg = { ...msg, url, title: String(body.title ?? "").slice(0, 120) };
+    }
     if (cmd === "video") {
       const v = (await ytSearch(String(body.q ?? "").slice(0, 200)))[0];
       if (!v) return json({ error: "aucune vidéo trouvée" }, 404);
@@ -565,6 +614,7 @@ Deno.serve(async (req) => {
     const r = await fetch("https://ntfy.sh/" + topic, { method: "POST", body: JSON.stringify(msg) }).catch(() => null);
     return json(r?.ok ? { ok: { title: msg.title, online, wol } } : { error: "ntfy " + (r?.status ?? "réseau") }, r?.ok ? 200 : 502);
   }
+  if (body.action === "cine") return json(await settle(cine(String(body.q ?? ""))));
   if (body.action === "yt") return json({ ok: await ytSearch(String(body.q ?? "").slice(0, 200)) });
   if (body.action === "search") return json({ ok: await webSearch(String(body.q ?? "")) });
   if (body.action === "stt") { const r = await settle(stt(body)); return json(r, r.error ? 502 : 200); }

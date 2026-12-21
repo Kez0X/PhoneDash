@@ -212,6 +212,7 @@
     "Réseau": /\b(r[ée]seau|wi-?fi|appareils|connect[ée]s)(?!.*d[ée]bit)/i,
     "Débit": /\b(d[ée]bit|latence|ping|vitesse (de la |d'internet|de connexion)|speed ?test)/i,
     Repas: /\b(repas|menus?|manger|d[îi]ner|recettes?|courses)/i,
+    "Cinéma": /\b(cin[ée]ma|films?\b(?! de)|plateformes?|streaming)/i,
   };
   function pageFor(q) {
     if (q.length > 80 || !/\b(page|onglet|montre|affiche|va |aller|mets|remets|retourne|reviens|passe|ouvre)/i.test(q)) return null;
@@ -292,11 +293,14 @@
       window.radioPlaying?.() ? `Radio en cours : ${window.radioState().station}.` : "",
       window.watchContext?.() || "",
       window.speedContext?.() || "",
+      window.DASH_FILMS?.length ? `Derniers films trouvés (pour film_ordi, utilise un de ces liens exacts) : ${window.DASH_FILMS.slice(0, 3).map((f) => `${f.titre} → ${[...f.gratuit.map((o) => `${o.nom} (gratuit) ${o.lien}`), ...f.abonnement.slice(0, 3).map((o) => `${o.nom} (abonnement) ${o.lien}`)].join(", ") || "pas de lien"}`).join(" ; ")}.` : "",
       window.alfredTimersText?.() ? `Minuteurs/alarmes en cours : ${window.alfredTimersText()}.` : "",
       window.DASH_BATTERY ? `Batterie de ce téléphone (celui du tableau de bord) : ${window.DASH_BATTERY.pct} %, ${window.DASH_BATTERY.charging ? "branché sur secteur" : "sur batterie"}, ${window.DASH_BATTERY.text}.` : "",
     ].filter(Boolean).join(" ");
   }
   let pending = null; // modification d'agenda/tâche en attente du « oui »
+  window.alfredContext = () => context();
+  window.alfredDoLocal = (a) => doLocal(a);
   const post = (body) => fetch(RELAY, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
@@ -373,6 +377,7 @@
       if (/^\s*(\[[^\]]*\]\s*)?\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
       pending = d.ok.confirm ?? null;
+      if (d.ok.films?.length) window.cineRender?.(d.ok.films);
       if (d.ok.local) { // Gemini demande une action sur le téléphone
         const said = await doLocal(d.ok.local);
         if (/^(radio|youtube)$/.test(d.ok.local.type) && /^Je mets/.test(said || "") && window.radioPlaying?.()) { // musique : tout de suite, sans phrase
@@ -424,16 +429,19 @@
     const topic = localStorage.getItem("pc-topic");
     if (!topic) return "Les ordinateurs ne sont pas encore reliés à moi.";
     const cible = a.cible === "fixe" ? "fixe" : "portable", pc = PCS[cible], Nom = pc.nom[0].toUpperCase() + pc.nom.slice(1);
-    const cmd = a.type === "video_ordi" ? "video" : a.commande || "";
-    const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac }).catch((e) => ({ error: e.message }));
-    if (d.error) return /aucune vid/.test(d.error) ? "Je n'ai trouvé aucune vidéo pour ça." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
+    const cmd = a.type === "video_ordi" ? "video" : a.type === "film_ordi" ? "ouvrir" : a.commande || "";
+    if (cmd === "ouvrir" && !a.lien) return "Je n'ai pas le lien du film. Redis-moi lequel tu veux regarder ?";
+    const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac, url: a.lien, title: a.titre || "" }).catch((e) => ({ error: e.message }));
+    if (d.error) return /aucune vid/.test(d.error) ? "Je n'ai trouvé aucune vidéo pour ça." : /lien refus/.test(d.error) ? "Ce site-là, je ne peux pas l'ouvrir sur l'ordinateur." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     const o = d.ok;
     if (cmd === "video" && o.online === false && cible === "portable") return `${Nom} n'est pas connecté au Wi-Fi de la maison, je ne peux rien y mettre.`;
     if (cmd === "video") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller : « ${o.title} » partira s'il se réveille dans la minute.` : `Je mets « ${o.title} » sur ${pc.nom}.`;
+    if (cmd === "ouvrir") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller, le film s'ouvrira s'il se réveille dans la minute.` : `C'est parti sur ${pc.nom}.`;
     if (cmd === "allumer") return o.online ? `${Nom} est déjà allumé.` : o.wol ? `J'ai envoyé le signal de réveil à ${pc.nom}. S'il ne s'allume pas, il faudra le faire à la main.` : `Je n'ai pas pu envoyer le signal de réveil à ${pc.nom}.`;
     if (o.online === false) return cible === "portable" ? `${Nom} n'est pas connecté au Wi-Fi de la maison.` : `${Nom} a l'air éteint.`;
     return { pause: "Pause.", lecture: "C'est reparti.", plus_fort: `Je monte le son sur ${pc.nom}.`, moins_fort: `Je baisse le son sur ${pc.nom}.`, couper_son: `Je coupe le son sur ${pc.nom}.`, remettre_son: `Je remets le son sur ${pc.nom}.`, regler_volume: `Je mets le son à ${Math.max(0, Math.min(100, Math.round(+a.niveau || 50)))} % sur ${pc.nom}.`, fermer: "Je ferme la vidéo." }[cmd] || "C'est fait.";
   }
+  window.alfredPc = pcCmd;
   async function doLocal(a) {
     window.__doomLog = { local: a };
     const lvl = a.niveau != null ? `volume à ${a.niveau} %` : a.sens === "normal" ? "remets le volume normal" : a.sens === "moins" ? "moins fort" : "plus fort";
@@ -450,7 +458,7 @@
       case "radio_stop": return (await window.radioLocal("arrête la musique")) || "Il n'y a pas de musique.";
       case "volume_radio": return window.radioPlaying() ? window.radioLocal(lvl.replace("volume", "volume radio")) : "Il n'y a pas de musique en cours.";
       case "volume_voix": return voiceVolume("parle " + lvl);
-      case "video_ordi": case "ordi": return pcCmd(a);
+      case "video_ordi": case "ordi": case "film_ordi": return pcCmd(a);
     }
     return "";
   }

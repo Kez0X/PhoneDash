@@ -2,7 +2,8 @@
 """Alfred — agent de l'ordinateur portable (Linux) pour le tableau de bord PhoneDash.
 
 Écoute un canal ntfy secret et ne sait faire QUE ceci :
-  video (ouvre une vidéo YouTube en plein écran), pause / lecture, son (plus/moins fort, couper, remettre, niveau), fermer.
+  video (ouvre une vidéo YouTube en plein écran), ouvrir (un film sur une plateforme de streaming LÉGALE de la liste
+  STREAM_HOSTS, en plein écran), pause / lecture, son (plus/moins fort, couper, remettre, niveau), fermer.
 Rien d'autre n'est exécuté : les messages inconnus sont ignorés.
 Code du canal : ~/.config/phonedash/pc_code. Lancé par le service systemd utilisateur alfred-pc.
 """
@@ -50,6 +51,23 @@ def video(vid):
     subprocess.Popen(
         ["google-chrome", f"--user-data-dir={PROFILE}", f"--app=https://kez0x.github.io/PhoneDash/pc/player.html?v={vid}",
          "--start-fullscreen", "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--no-default-browser-check"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+# Plateformes autorisées pour « ouvrir » (même liste que le relais) : aucun autre lien n'est ouvert.
+STREAM_HOSTS = re.compile(r"^https://([\w-]+\.)*(tf1\.fr|tf1plus\.fr|m6\.fr|m6plus\.fr|6play\.fr|france\.tv|arte\.tv|pluto\.tv|rakuten\.tv|crunchyroll\.com|animationdigitalnetwork\.com|adn\.fr|youtube\.com|netflix\.com|primevideo\.com|amazon\.fr|disneyplus\.com|canalplus\.com|max\.com|paramountplus\.com|apple\.com|molotov\.tv|filmo\.fr|lacinetek\.com|mubi\.com|justwatch\.com)(/|$)")
+
+
+def open_stream(url):
+    if not isinstance(url, str) or not STREAM_HOSTS.match(url) or any(c in url for c in " \n\r\t\"'<>"):
+        log(f"lien refusé : {url!r}")
+        return
+    close_video()
+    time.sleep(0.6)
+    # même profil Chrome que les vidéos : les connexions aux plateformes (compte gratuit) y restent
+    subprocess.Popen(
+        ["google-chrome", f"--user-data-dir={PROFILE}", f"--app={url}", "--start-fullscreen",
+         "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--no-default-browser-check"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
@@ -111,6 +129,8 @@ def main():
                     log(f"{m.get('cmd')} {m.get('title', '')}")
                     if m.get("cmd") == "video":
                         video(m.get("id"))
+                    elif m.get("cmd") == "ouvrir":
+                        open_stream(m.get("url"))
                     elif m.get("cmd") == "regler_volume":
                         set_volume(m.get("niveau"))
                     elif m.get("cmd") in ACTIONS:
