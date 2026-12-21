@@ -350,8 +350,12 @@ async function ask(body: any) {
   const keyG = env("GEMINI_API_KEY");
   if (!keyG) throw new Error("GEMINI_API_KEY manquant");
   // Du plus rapide au plus lent ; « think: 0 » coupe la réflexion (refusé par certains modèles → essai suivant).
+  const q0 = String(body.question ?? "");
+  const deep = q0.length > 220 || /\b(r[ée]fl[ée]chis|explique|pourquoi|compare|calcule|combien (de|d')|aide[- ]moi [àa]|organise|planifie|conseille|qu'est-ce que tu en penses|que me conseilles|r[ée]sous|d[ée]taille|analyse|strat[ée]gie|le mieux|meilleure? (fa[çc]on|option|solution))/i.test(q0);
   const tries = [
-    // sans réflexion : une conversation n'en a pas besoin, et « flash » avec réflexion mettait 7-9 s
+    // Deux vitesses (choix de Luka) : conversation courante sans réflexion (réponse en ~1 s ; « flash » avec réflexion
+    // mettait 7-9 s), réflexion seulement quand la demande en a besoin (le téléphone dit « je regarde ça » en attendant).
+    ...(deep ? [{ model: "gemini-flash-latest", think: true }] : []),
     ...(env("GEMINI_MODEL") ? [{ model: env("GEMINI_MODEL"), think: false }] : []),
     { model: "gemini-flash-lite-latest", think: false }, // ~0,5 s
     { model: "gemini-flash-latest", think: false },
