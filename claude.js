@@ -127,7 +127,7 @@
   function record(waitMs, short, pre) { // short : on attend une réponse brève (« oui », « non »)
     return new Promise((resolve) => {
       if (!wake) return resolve(null);
-      rec = { endSilence: short ? 1100 : 1450, minStart: short ? 1 : 2, minVoice: short ? 2 : 4, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
+      rec = { t0: Date.now(), endSilence: short ? 700 : 950, minStart: short ? 1 : 2, minVoice: short ? 2 : 4, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
       if (pre?.length) { // on garde ce son et on considère que la personne parle déjà
         rec.chunks = pre.map((c) => c.data); rec.calib = [0, 0, 0]; rec.floor = Math.min(noiseFloor(), 0.02);
         rec.started = true; rec.loudN = Math.max(rec.minVoice, pre.filter((c) => c.rms > Math.max(rec.floor * 2.5, 0.025)).length);
@@ -157,9 +157,20 @@
     if (loud) R.loudN = (R.loudN || 0) + 1;
     if (loud && R.loudN >= R.minStart) { R.started = true; R.silent = 0; face.classList.add("hear"); setTimeout(() => face.classList.remove("hear"), 120); }
     else if (R.started) R.silent += dt; else R.waited += dt;
-    const done = (R.started && R.silent > R.endSilence) || R.total > 20000;
+    // Fin de phrase, trois signaux (le premier qui arrive) :
+    //  1. le son BRUT (avant amplification) retombe sous 30 % du niveau de la voix pendant ~0,95 s
+    //     (avant : mesuré après gain ×4 + compresseur → avec un fond sonore il ne retombait jamais : 5 s d'attente) ;
+    //  2. Vosk (qui écoute en parallèle) a fini une phrase, et ~0,35 s de calme ;
+    //  3. le mot-clé « à toi » à la fin de la phrase.
+    if (loud && R.started) { R.vSum = (R.vSum || 0) + rawRms; R.vN = (R.vN || 0) + 1; }
+    const vAvg = R.vN >= 3 ? R.vSum / R.vN : 0;
+    if (R.started && vAvg && rawRms < vAvg * 0.3) R.rawSilent = (R.rawSilent || 0) + dt; else if (R.started) R.rawSilent = 0;
+    const why = !R.started ? "" : R.kw ? "mot-clé" : R.silent > R.endSilence ? "silence" : R.rawSilent > R.endSilence ? "silence relatif"
+      : R.voskEnd && (R.silent > 350 || R.rawSilent > 350) ? "fin Vosk" : R.total > 15000 ? "15 s" : "";
+    const done = !!why || R.total > 20000;
+    if (done) R.why = why;
     if (!R.started && R.waited > R.waitMs) { rec = null; return R.resolve(null); }
-    if (done) { rec = null; lastLevel = voiceLevel(R); R.resolve(R.loudN >= R.minVoice ? toWav(R.chunks, rate) : null); } // trop peu de voix : du bruit, on n'envoie rien
+    if (done) { rec = null; lastLevel = voiceLevel(R); timing(`fin de phrase (${R.why || "max"}) après ${((Date.now() - R.t0) / 1000).toFixed(1)} s d'écoute`); R.resolve(R.loudN >= R.minVoice ? toWav(R.chunks, rate) : null); } // trop peu de voix : du bruit, on n'envoie rien
   }
   function toWav(chunks, rate) { // 16 kHz mono, 16 bits
     const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
@@ -182,6 +193,9 @@
     let bin = ""; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
     return btoa(bin);
   }
+  // Chronométrage d'une demande (window.__timing) : fin de phrase → transcription → réponse → voix
+  let tMark = 0;
+  function timing(m) { const now = Date.now(), L = (window.__timing ??= []); if (/^fin de phrase/.test(m)) tMark = now; L.push(`${new Date().toLocaleTimeString()} +${((now - tMark) / 1000).toFixed(1)} s ${m}`); if (L.length > 120) L.shift(); }
   let rounds = 0, speaker = "", lastPcm = null, voiceNote = "", lastLevel = null;
   const PAGE_RE = {
     Accueil: /\b(accueil|d[ée]but|principale?|m[ée]t[ée]o|tenue)/i,
@@ -218,7 +232,8 @@
     const idP = window.VoiceId?.enrolled().length ? window.VoiceId.identify(lastPcm).catch(() => null) : null;
     try {
       const d = await post({ action: "stt", audio: wav });
-      q = (d.ok?.text ?? "").trim().replace(/^\s*(eh |hey |ok |dis )?(al)?fred[\s,.!?]*/i, "").trim();
+      timing("transcription reçue");
+      q = (d.ok?.text ?? "").trim().replace(/^\s*(eh |hey |ok |dis )?(al)?fred[\s,.!?]*/i, "").replace(/[\s,.]*(c'est )?(à|a) toi[\s.!?]*$/i, "").trim();
       speaker = whoSpeaks(d.ok?.voice);
     } catch {}
     voiceNote = "";
@@ -331,6 +346,7 @@
         body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context() }),
       });
       const d = await r.json();
+      timing("réponse de Gemini reçue");
       if (d.error) throw new Error(d.error);
       if (/^\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
@@ -472,12 +488,12 @@
         face.classList.toggle("talk", m > 18);
       }, 60);
       src.onended = () => { clearInterval(t); face.classList.remove("talk"); if (curSrc === src) curSrc = null; ok(); };
-      src.start();
+      timing("voix Gemini démarre"); src.start();
     });
   }
   // Voix du téléphone : phrase par phrase (Chrome Android coupe les longues phrases et annonce parfois la fin trop tôt)
   async function androidSay(msg, id) {
-    speechSynthesis.cancel();
+    speechSynthesis.cancel(); timing("voix du téléphone démarre");
     const parts = msg.match(/[^.!?…]+[.!?…]*\s*/g) || [msg];
     for (const p of parts) {
       if (!open || id !== speakId) return;
@@ -622,7 +638,11 @@
       const ctx = new AudioContext();
       let r = null;
       const hook = (rr) => { rr.on("partialresult", (msg) => fire(msg.result.partial)); rr.on("result", (msg) => fire(msg.result.text, true)); };
-      const fire = (t, final) => { if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 300); }
+      const fire = (t, final) => {
+        if (rec && t && Date.now() - rec.t0 > 600) {
+          if (/\b(c'est )?(à|a) toi$/.test(t.trim())) rec.kw = true;
+          if (final && rec.started && !/^(alfred|\[unk\])$/.test(t.trim())) rec.voskEnd = true;
+        } if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 300); }
         if (t && window.radioPlaying?.()) { const M = (window.__musicHeard ??= []); if (M[M.length - 1]?.slice(9) !== t) M.push(new Date().toLocaleTimeString() + " " + t); if (M.length > 200) M.shift(); }
         if (!open && Date.now() > quietUntil && (final ? WAKE_RE : /\balfred\b/).test((t || "").trim())) { if (allowed()) call(); else if (Date.now() - lastIgn > 60000) { lastIgn = Date.now(); silentLog("réveil ignoré (Luka absent) : " + t); } } };
       freshRecognizer = () => { try { r?.remove?.(); } catch {} r = music ? new m.KaldiRecognizer(ctx.sampleRate, JSON.stringify(["alfred", "[unk]"])) : new m.KaldiRecognizer(ctx.sampleRate); hook(r); if (wake) wake.r = r; };
@@ -634,7 +654,7 @@
         if (rawAn) { rawAn.getFloatTimeDomainData(rawBuf); let q2 = 0; for (const v of rawBuf) q2 += v * v; rawRms = Math.sqrt(q2 / rawBuf.length); }
         if (!open && window.radioPlaying?.()) musicVoiceCheck(rawRms);
         if (rec) (rec.raw ??= []).push(rawRms);
-        if (rec) recFeed(data, ctx.sampleRate);
+        if (rec) { try { r.acceptWaveform(e.inputBuffer); } catch {} recFeed(data, ctx.sampleRate); }
         else if (open) { if (ui.dataset.state === "speak") bargeFeed(rms); }
         else { try { r.acceptWaveform(e.inputBuffer); } catch {} }
       };
