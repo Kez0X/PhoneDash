@@ -555,6 +555,25 @@
       timing("voix Gemini démarre"); src.start();
     });
   }
+  async function msSay(msg, id) {
+    const parts = (msg.match(/[^.!?…]+[.!?…]*\s*/g) || [msg]).map((p) => p.trim()).filter(Boolean);
+    const voice = localStorage.getItem("alfred-ms-voice") || "fr-FR-HenriNeural";
+    const rate = voiceStyle?.style === "chuchote" ? "-12%" : "+4%";
+    const bufs = parts.map((p) => post({ action: "tts_ms", text: p, voice, rate }).then(async (d) => {
+      if (d.error) throw new Error(d.error);
+      const b = Uint8Array.from(atob(d.ok.mp3), (c) => c.charCodeAt(0));
+      return audio().decodeAudioData(b.buffer);
+    }));
+    bufs.forEach((p) => p.catch(() => {})); // évite les erreurs non suivies si on s'arrête avant
+    for (let i = 0; i < bufs.length; i++) {
+      let buf;
+      try { buf = await bufs[i]; } // 1re phrase : si elle échoue, say() bascule sur la voix du téléphone
+      catch (e) { if (i === 0) throw e; return androidSay(parts.slice(i).join(" "), id); } // plus loin : on finit avec la voix du téléphone
+      if (!open || id !== speakId) return;
+      if (i === 0) timing("voix Microsoft démarre");
+      await playBuf(buf, id);
+    }
+  }
   // Voix du téléphone : phrase par phrase (Chrome Android coupe les longues phrases et annonce parfois la fin trop tôt)
   async function androidSay(msg, id) {
     speechSynthesis.cancel(); timing("voix du téléphone démarre");
@@ -593,6 +612,12 @@
     feel(m); if (m === "happy" && Math.random() < 0.4) setTimeout(wink, 600);
     // 1re phrase à part : Doom commence à parler pendant que la suite se prépare
     const today = new Date().toDateString();
+    // Voix Microsoft (gratuite, naturelle) d'abord : phrases préparées en parallèle, la 1re part dès qu'elle est prête.
+    // localStorage alfred-voice = "android" pour revenir à la voix du téléphone ; alfred-ms-voice = nom de la voix.
+    if (localStorage.getItem("alfred-voice") !== "android" && localStorage.getItem("alfred-gemini-voice") !== "on") {
+      try { await msSay(msg, id); return afterSay(id, thenListen, noAutoClose); }
+      catch (e) { (window.__msLog ??= []).push(new Date().toLocaleTimeString() + " " + e.message); if (id !== speakId || !open) return; }
+    }
     try {
       // voix Gemini : belle mais lente (toute la phrase est générée avant le 1er son, 2-5 s) et quota minuscule
       // → voix du téléphone par défaut (instantanée) ; localStorage alfred-gemini-voice = "on" pour la remettre
@@ -603,6 +628,9 @@
       if (/quota/i.test(e.message)) localStorage.setItem("doom-tts-off", today);
       if (id === speakId) await androidSay(msg, id); // quota Gemini épuisé ou réseau : voix du téléphone
     }
+    return afterSay(id, thenListen, noAutoClose);
+  }
+  async function afterSay(id, thenListen, noAutoClose) {
     if (!open || id !== speakId) return;
     await new Promise((r) => setTimeout(r, 700)); // laisser la dernière syllabe sortir du haut-parleur
     if (!open || id !== speakId) return;
