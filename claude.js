@@ -61,7 +61,7 @@
     surprised: { lt: 0,  lb: 0,  tilt: 0,   sl: 1.16, sr: 1.16, rot: 0,  col: "#8ff0ff" },
     curious:   { lt: 18, lb: 0,  tilt: -6,  sl: 1.1,  sr: .9,   rot: 7,  col: "#6fe3ff" },
     sleepy:    { lt: 40, lb: 10, tilt: 4,   sl: 1,    sr: 1,    rot: 0,  col: "#5ab8d6" },
-    shy:       { lt: 6,  lb: 58, tilt: 6,   sl: .82,  sr: .82,  rot: 7,  col: "#ffb3d6" }, // timide (kawaii) : yeux ^ ^, joues roses, tremblote, regard fuyant
+    shy:       { lt: 0,  lb: 0,  tilt: 0,   sl: 1,    sr: 1,    rot: 6,  col: "#ff9ec9" }, // timide (kawaii) : yeux ^ ^, joues roses, tremblote, regard fuyant
     love:      { lt: 0,  lb: 0,  tilt: 0,   sl: 1,    sr: 1,    rot: -3, col: "#ff5c8a" }, // amoureux / adore : yeux en cœur qui battent
     excited:   { lt: 0,  lb: 0,  tilt: 0,   sl: 1.2,  sr: 1.2,  rot: 0,  col: "#7dffb2" }, // excité : grands yeux brillants qui sautillent
     proud:     { lt: 22, lb: 18, tilt: -4,  sl: 1.04, sr: 1.04, rot: -5, col: "#ffd36f" }, // fier : yeux mi-clos satisfaits, doré
