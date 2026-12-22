@@ -232,7 +232,7 @@
         for (const c of org) {
           if (catF !== "Tout" && c.titre !== catF) continue;
           html += `<section class="nf-cat"><h2>${esc(c.titre)}</h2>${c.rayons.map((r) => `
-            ${c.rayons.length > 1 || r.titre !== c.titre ? `<h3>${esc(r.titre)} <small>${r.items.length}</small></h3>` : ""}
+            ${c.rayons.length > 1 ? `<h3>${esc(r.titre)} <small>${r.items.length}</small></h3>` : ""}
             <div class="${catF === "Tout" ? "nf-row" : "nf-grid"}">${r.items.map(tile).join("")}</div>`).join("")}</section>`;
         }
       }
