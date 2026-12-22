@@ -839,7 +839,9 @@ Deno.serve(async (req) => {
     } catch (e) { return json({ error: (e as Error).message }, 502); }
   }
   if (body.action === "pc") { // commandes vers les ordinateurs (canal ntfy secret, écouté par alfred-pc sur chaque ordi)
-    const topic = String(body.topic ?? ""), cible = String(body.cible ?? ""), cmd = String(body.cmd ?? "");
+    // canal des PC : envoyé par le tableau de bord, sinon celui du secret PC_TOPIC (pour l'appli « Nos films » des téléphones)
+    const topic = String(body.topic || Deno.env.get("PC_TOPIC") || ""), cible = String(body.cible ?? ""), cmd = String(body.cmd ?? "");
+    if (!topic) return json({ error: "PC non relié" }, 400);
     if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable)$/.test(cible) || !/^(video|ouvrir|lire|pause|lecture|plus_fort|moins_fort|couper_son|remettre_son|regler_volume|fermer|allumer)$/.test(cmd))
       return json({ error: "commande invalide" }, 400);
     const mac = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(String(body.mac ?? "")) ? String(body.mac).toLowerCase() : "";

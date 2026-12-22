@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Nos films</title>
+  <link rel="manifest" href="films.webmanifest">
+  <meta name="theme-color" content="#0b0d12">
+  <link rel="icon" href="films-icon.svg">
+  <link rel="apple-touch-icon" href="films-192.png">
+  <link rel="stylesheet" href="films.css?v=1">
+</head>
+<!-- Appli « Nos films » pour les téléphones du foyer : le catalogue rangé du disque de la Freebox.
+     Clé du foyer : la même que PrepMyMeal (même site), ou le lien du foyer (#cle=…) ouvert une fois. -->
+<body class="nf-app">
+  <header class="nf-head"><h1>🎬 Nos films</h1><button id="nf-reload" aria-label="Relire le disque">⟳</button></header>
+  <main id="app" class="nf-root"></main>
+  <script src="../PrepMyMeal/core.js?v=1"></script>
+  <script>window.Repas?.captureKeyFromUrl?.();</script>
+  <script src="films-core.js?v=1"></script>
+  <script>
+    const ui = Films.mount(document.getElementById("app"), {
+      deviceKey: "films-device",
+      devices: [
+        { id: "ici", nom: "Ce téléphone", ok: true },
+        { id: "portable", nom: "PC portable", ok: true },
+        { id: "fixe", nom: "PC fixe", ok: false, pourquoi: "Le PC fixe ne sait pas encore lire les films du disque." },
+        { id: "salon", nom: "Télé du salon", ok: false, pourquoi: "La télé du salon n'est pas encore reliée." },
+      ],
+    });
+    document.getElementById("nf-reload").onclick = () => ui.refresh();
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("films-sw.js").catch(() => {});
+  </script>
+</body>
+</html>

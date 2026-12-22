@@ -1,0 +1,52 @@
+/* « Nos films » : styles communs à la page du tableau de bord et à l'appli des téléphones */
+.nf-top { display: flex; flex-direction: column; gap: 8px; }
+.nf-q { background: #11151f; border: 1px solid #2a3247; border-radius: 12px; color: inherit; padding: 10px 12px; font: inherit; font-size: 16px; width: 100%; box-sizing: border-box; }
+.nf-dev, .nf-cats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center; }
+.nf-dev::-webkit-scrollbar, .nf-cats::-webkit-scrollbar, .nf-row::-webkit-scrollbar { display: none; }
+.nf-dev span { font-size: 12px; opacity: .6; white-space: nowrap; margin-right: 2px; }
+.nf-dev button, .nf-cats button { flex: 0 0 auto; background: #1d2333; border: 1px solid #2a3247; border-radius: 999px; color: inherit; padding: 6px 12px; font: inherit; font-size: 13px; white-space: nowrap; }
+.nf-dev button.on { background: #3b5bdb; border-color: #3b5bdb; color: #fff; }
+.nf-cats button.on { background: #e9ecf5; border-color: #e9ecf5; color: #0b0d12; font-weight: 600; }
+.nf-dev button.off { opacity: .5; }
+.nf-info { margin: 6px 2px 0; }
+.nf-cat { margin-top: 18px; }
+.nf-cat h2 { font-size: 20px; margin: 0 0 4px; }
+.nf-cat h3 { font-size: 14px; font-weight: 600; margin: 12px 0 6px; opacity: .8; }
+.nf-cat h3 small { opacity: .5; font-weight: 400; margin-left: 4px; }
+.nf-row { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; scrollbar-width: none; }
+.nf-row .nf-tile { flex: 0 0 112px; scroll-snap-align: start; }
+.nf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 10px; }
+.nf-tile { background: none; border: 0; color: inherit; padding: 0; text-align: left; font: inherit; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+.nf-tile b { font-size: 12px; line-height: 1.25; max-height: 2.5em; overflow: hidden; }
+.nf-tile small { font-size: 11px; opacity: .55; }
+.nf-poster { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: linear-gradient(160deg, #2a3553, #141927); display: flex; align-items: flex-end; }
+.nf-poster span { padding: 8px; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.nf-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.nf-poster.has img { opacity: 1; }
+.nf-badge { position: absolute; top: 6px; left: 6px; background: #3b5bdb; color: #fff; font-style: normal; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+.nf-panel { position: fixed; inset: 0; background: #000b; display: flex; align-items: flex-end; justify-content: center; z-index: 50; }
+.nf-panel[hidden] { display: none; }
+.nf-sheet { background: #171c29; border-radius: 18px 18px 0 0; width: min(600px, 100%); max-height: 82vh; overflow-y: auto; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; }
+.nf-sheet header { display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+.nf-sheet header button { background: none; border: 0; color: inherit; font-size: 22px; }
+.nf-sheet details { border-top: 1px solid #262d40; padding-top: 6px; }
+.nf-sheet summary { font-weight: 600; padding: 6px 2px; cursor: pointer; }
+.nf-sheet summary small { opacity: .5; font-weight: 400; }
+.nf-sheet details[open] { display: flex; flex-direction: column; gap: 5px; }
+.nf-resume { background: #3b5bdb; border: 0; border-radius: 12px; color: #fff; padding: 12px; font: inherit; font-weight: 600; text-align: left; }
+.nf-ep { background: #1d2333; border: 0; border-radius: 9px; color: inherit; padding: 9px 11px; font: inherit; font-size: 13px; text-align: left; }
+.nf-ep.vu { border-left: 3px solid #3b5bdb; }
+.nf-toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #222a3d; border: 1px solid #3b5bdb; border-radius: 12px; padding: 10px 14px; z-index: 60; max-width: 88vw; }
+.nf-toast[hidden] { display: none; }
+.muted { opacity: .6; } .small { font-size: 12px; }
+
+/* tableau de bord : page qui défile */
+.page.disque { overflow-y: auto; display: block; padding: 14px 18px 40px; }
+
+/* appli des téléphones */
+body.nf-app { margin: 0; background: #0b0d12; color: #e9ecf5; font-family: system-ui, -apple-system, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+.nf-head { display: flex; justify-content: space-between; align-items: center; padding: calc(10px + env(safe-area-inset-top)) 16px 0; }
+.nf-head h1 { font-size: 22px; margin: 0; }
+.nf-head button { background: none; border: 0; color: inherit; font-size: 22px; opacity: .7; }
+.nf-app .nf-root { padding: 8px 14px 60px; }
+.nf-app .nf-top { position: sticky; top: 0; z-index: 10; background: #0b0d12; padding: 6px 0 8px; }
