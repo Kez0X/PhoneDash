@@ -3,12 +3,16 @@
 
 Écoute un canal ntfy secret et ne sait faire QUE ceci :
   video (ouvre une vidéo YouTube en plein écran), ouvrir (un film sur une plateforme de streaming LÉGALE de la liste
-  STREAM_HOSTS, en plein écran), pause / lecture, son (plus/moins fort, couper, remettre, niveau), fermer.
+  STREAM_HOSTS, en plein écran), lire (un film du disque de la Freebox, dossiers Film et Film Luka seulement, avec mpv,
+  en LECTURE SEULE), pause / lecture, son (plus/moins fort, couper, remettre, niveau), fermer.
+Identifiants du partage Windows de la Freebox : ~/.config/phonedash/smb_user et smb_pass (jamais dans le code).
 Rien d'autre n'est exécuté : les messages inconnus sont ignorés.
 Code du canal : ~/.config/phonedash/pc_code. Lancé par le service systemd utilisateur alfred-pc.
 """
 import json
+import os
 import pathlib
+import socket
 import re
 import subprocess
 import time
@@ -39,8 +43,52 @@ def at_home():
     return any(l.rsplit(":", 1) == [HOME_SSID, "802-11-wireless"] for l in out.splitlines())
 
 
+MPV_SOCK = f"/run/user/{os.getuid()}/alfred-mpv.sock"
+SHARE = "smb://192.168.1.254/DD%20Alexandrine/"
+MOUNT = pathlib.Path(f"/run/user/{os.getuid()}/gvfs/smb-share:server=192.168.1.254,share=dd%20alexandrine")
+FILE_RE = re.compile(r"^(Film|Film Luka)/[^\x00-\x1f]+\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg)$", re.I)
+
+
 def close_video():
     run("pkill", "-f", PROFILE_RE)
+    run("pkill", "-f", "alfred-mpv.sock")
+
+
+def mount_share():
+    if MOUNT.is_dir():
+        return True
+    cfg = HOME / ".config/phonedash"
+    creds = f"{(cfg / 'smb_user').read_text().strip()}\nWORKGROUP\n{(cfg / 'smb_pass').read_text().strip()}\n"
+    subprocess.run(["gio", "mount", SHARE], input=creds, text=True, capture_output=True, timeout=30)
+    return MOUNT.is_dir()
+
+
+def play_file(chemin):
+    if not isinstance(chemin, str) or ".." in chemin or not FILE_RE.match(chemin):
+        log(f"fichier refusé : {chemin!r}")
+        return
+    if not mount_share():
+        log("partage de la Freebox injoignable")
+        return
+    f = MOUNT / chemin
+    if not f.is_file():
+        log(f"fichier introuvable : {chemin!r}")
+        return
+    close_video()
+    time.sleep(0.4)
+    subprocess.Popen(["mpv", "--fs", "--force-window=yes", "--title=Alfred", f"--input-ipc-server={MPV_SOCK}", "--", str(f)],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def mpv_pause():
+    try:
+        with socket.socket(socket.AF_UNIX) as c:
+            c.settimeout(2)
+            c.connect(MPV_SOCK)
+            c.sendall(b'{"command":["cycle","pause"]}\n')
+        return True
+    except OSError:
+        return False
 
 
 def video(vid):
@@ -72,6 +120,8 @@ def open_stream(url):
 
 
 def play_pause():
+    if mpv_pause():
+        return
     # seulement le Chrome de la vidéo (son nom MPRIS contient son numéro de processus)
     pids = set(run("pgrep", "-f", PROFILE_RE).stdout.split())
     names = re.findall(r"org\.mpris\.MediaPlayer2\.chrom\w*\.instance(\d+)", run("busctl", "--user", "list", "--no-legend").stdout)
@@ -131,6 +181,8 @@ def main():
                         video(m.get("id"))
                     elif m.get("cmd") == "ouvrir":
                         open_stream(m.get("url"))
+                    elif m.get("cmd") == "lire":
+                        play_file(m.get("chemin"))
                     elif m.get("cmd") == "regler_volume":
                         set_volume(m.get("niveau"))
                     elif m.get("cmd") in ACTIONS:

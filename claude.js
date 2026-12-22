@@ -215,7 +215,8 @@
     "Réseau": /\b(r[ée]seau|wi-?fi|appareils|connect[ée]s)(?!.*d[ée]bit)/i,
     "Débit": /\b(d[ée]bit|latence|ping|vitesse (de la |d'internet|de connexion)|speed ?test)/i,
     Repas: /\b(repas|menus?|manger|d[îi]ner|recettes?|courses)/i,
-    "Cinéma": /\b(cin[ée]ma|films?\b(?! de)|plateformes?|streaming)/i,
+    "Nos films": /\b(nos films|notre (disque|catalogue|vid[ée]oth[èe]que)|disque dur|catalogue)/i,
+    "Cinéma": /\b(cin[ée]ma|(?<!nos )films?\b(?! de)|plateformes?|streaming)/i,
   };
   function pageFor(q) {
     if (q.length > 80 || !/\b(page|onglet|montre|affiche|va |aller|mets|remets|retourne|reviens|passe|ouvre)/i.test(q)) return null;
@@ -296,6 +297,7 @@
       window.radioPlaying?.() ? `Radio en cours : ${window.radioState().station}.` : "",
       window.watchContext?.() || "",
       window.speedContext?.() || "",
+      window.disqueContexte?.() || "",
       window.DASH_FILMS?.length ? `Derniers films trouvés (pour film_ordi, utilise un de ces liens exacts) : ${window.DASH_FILMS.slice(0, 3).map((f) => `${f.titre} → ${[...f.gratuit.map((o) => `${o.nom} (gratuit) ${o.lien}`), ...f.abonnement.filter((o) => JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]').some((n) => o.nom.toLowerCase().startsWith(n.toLowerCase()))).map((o) => `${o.nom} (notre abonnement) ${o.lien}`)].join(", ") || "pas de lien"}`).join(" ; ")}.` : "",
       window.alfredTimersText?.() ? `Minuteurs/alarmes en cours : ${window.alfredTimersText()}.` : "",
       window.DASH_BATTERY ? `Batterie de ce téléphone (celui du tableau de bord) : ${window.DASH_BATTERY.pct} %, ${window.DASH_BATTERY.charging ? "branché sur secteur" : "sur batterie"}, ${window.DASH_BATTERY.text}.` : "",
@@ -438,13 +440,14 @@
     const topic = localStorage.getItem("pc-topic");
     if (!topic) return "Les ordinateurs ne sont pas encore reliés à moi.";
     const cible = a.cible === "fixe" ? "fixe" : "portable", pc = PCS[cible], Nom = pc.nom[0].toUpperCase() + pc.nom.slice(1);
-    const cmd = a.type === "video_ordi" ? "video" : a.type === "film_ordi" ? "ouvrir" : a.commande || "";
+    const cmd = a.type === "video_ordi" ? "video" : a.type === "film_ordi" ? "ouvrir" : a.type === "film_disque" ? "lire" : a.commande || "";
     if (cmd === "ouvrir" && !a.lien) return "Je n'ai pas le lien du film. Redis-moi lequel tu veux regarder ?";
-    const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac, url: a.lien, title: a.titre || "" }).catch((e) => ({ error: e.message }));
+    const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac, url: a.lien, chemin: a.chemin, title: a.titre || "" }).catch((e) => ({ error: e.message }));
     if (d.error) return /aucune vid/.test(d.error) ? "Je n'ai trouvé aucune vidéo pour ça." : /lien refus/.test(d.error) ? "Ce site-là, je ne peux pas l'ouvrir sur l'ordinateur." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     const o = d.ok;
     if (cmd === "video" && o.online === false && cible === "portable") return `${Nom} n'est pas connecté au Wi-Fi de la maison, je ne peux rien y mettre.`;
     if (cmd === "video") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller : « ${o.title} » partira s'il se réveille dans la minute.` : `Je mets « ${o.title} » sur ${pc.nom}.`;
+    if (cmd === "lire") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller, « ${a.titre} » se lancera s'il se réveille dans la minute.` : `Je lance « ${a.titre} » sur ${pc.nom}.`;
     if (cmd === "ouvrir") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller, le film s'ouvrira s'il se réveille dans la minute.` : `C'est parti sur ${pc.nom}.`;
     if (cmd === "allumer") return o.online ? `${Nom} est déjà allumé.` : o.wol ? `J'ai envoyé le signal de réveil à ${pc.nom}. S'il ne s'allume pas, il faudra le faire à la main.` : `Je n'ai pas pu envoyer le signal de réveil à ${pc.nom}.`;
     if (o.online === false) return cible === "portable" ? `${Nom} n'est pas connecté au Wi-Fi de la maison.` : `${Nom} a l'air éteint.`;
@@ -468,6 +471,7 @@
       case "volume_radio": return window.radioPlaying() ? window.radioLocal(lvl.replace("volume", "volume radio")) : "Il n'y a pas de musique en cours.";
       case "volume_voix": return voiceVolume("parle " + lvl);
       case "video_ordi": case "ordi": case "film_ordi": return pcCmd(a);
+      case "film_disque": return a.chemin ? pcCmd(a) : (window.disqueLancer?.(a) ?? "Je n'ai pas encore le catalogue du disque.");
     }
     return "";
   }

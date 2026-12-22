@@ -511,10 +511,11 @@ const cineText = (L: any[], owned: string[]) => {
 };
 const FILM_DECL = { name: "cherche_film", description: "Chercher où regarder légalement un film, une série ou un animé en France (gratuit, abonnement, location), avec les liens.", parameters: { type: "OBJECT", properties: { titre: { type: "STRING", description: "Titre du film / de la série / de l'animé" } }, required: ["titre"] } };
 
-const PAGE_DECL = { name: "aller_page", description: "Afficher une page du tableau de bord (quand on te demande de montrer, mettre, retourner sur une page ou un sujet).", parameters: { type: "OBJECT", properties: { page: { type: "STRING", enum: ["Accueil", "Trafic", "Agenda", "Maison", "Réseau", "Débit", "Repas", "Cinéma"], description: "Cinéma = plateformes gratuites et recherche « où regarder » ; Accueil = heure, météo, tenue ; Trafic = TCL ; Agenda = rendez-vous ; Maison = Freebox, Fire TV ; Réseau = Wi-Fi, appareils ; Débit = test de débit, latence, trafic en direct ; Repas = ce soir, menu de la semaine" } }, required: ["page"] } };
+const PAGE_DECL = { name: "aller_page", description: "Afficher une page du tableau de bord (quand on te demande de montrer, mettre, retourner sur une page ou un sujet).", parameters: { type: "OBJECT", properties: { page: { type: "STRING", enum: ["Accueil", "Trafic", "Agenda", "Maison", "Réseau", "Débit", "Repas", "Cinéma", "Nos films"], description: "Nos films = le catalogue de notre disque dur ; Cinéma = plateformes gratuites et recherche « où regarder » ; Accueil = heure, météo, tenue ; Trafic = TCL ; Agenda = rendez-vous ; Maison = Freebox, Fire TV ; Réseau = Wi-Fi, appareils ; Débit = test de débit, latence, trafic en direct ; Repas = ce soir, menu de la semaine" } }, required: ["page"] } };
 
 const PHONE_DECL = { name: "action_telephone", description: "Agir sur le téléphone du tableau de bord : minuteur, alarme ou rappel sonore à une heure précise (ex. « 15 min avant le prochain bus » : calcule l'heure à partir des passages du bus fournis), radio ou musique YouTube (lancer, arrêter, volume — radio_stop arrête aussi YouTube), volume de ta voix, annuler les minuteurs ; et les ordinateurs de la maison : video_ordi lance une vidéo YouTube en plein écran sur un ordinateur, ordi le pilote (pause, lecture, son, fermer la vidéo, allumer).", parameters: { type: "OBJECT", properties: {
-  type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "youtube", "radio_stop", "volume_radio", "volume_voix", "video_ordi", "ordi", "film_ordi"] },
+  type: { type: "STRING", enum: ["minuteur", "alarme", "annuler_minuteurs", "radio", "youtube", "radio_stop", "volume_radio", "volume_voix", "video_ordi", "ordi", "film_ordi", "film_disque"] },
+  titre: { type: "STRING", description: "film_disque : le titre EXACT d'un film ou d'une série de la liste « Nos films … sur le disque » (pour une série, l'épisode suivant est lancé)" },
   lien: { type: "STRING", description: "film_ordi : le lien EXACT d'une offre trouvée par cherche_film (ou listée dans « Derniers films trouvés ») à ouvrir en plein écran sur l'ordinateur" },
   cible: { type: "STRING", enum: ["fixe", "portable"], description: "video_ordi/ordi : portable = le PC portable de Luka (« le PC », « l'ordi », « l'ordi portable », « le laptop ») : c'est le choix PAR DÉFAUT ; fixe = le PC fixe au-dessus du tableau de bord, seulement si on dit « le fixe » (il n'a pas de haut-parleurs). « Mon portable » tout court ou « le téléphone » = le téléphone, pas un ordinateur." },
   commande: { type: "STRING", enum: ["pause", "lecture", "plus_fort", "moins_fort", "couper_son", "remettre_son", "regler_volume", "fermer", "allumer"], description: "ordi : ce qu'il faut faire sur l'ordinateur. couper_son = muet ; remettre_son = enlever le muet (« démute », « découpe le son », « remets le son ») ; regler_volume = mettre le son à un niveau précis (champ niveau en % : « à la moitié » = 50) ; fermer = fermer la vidéo." },
@@ -633,7 +634,7 @@ Informations du tableau de bord : ${ctx}${await news(question)}
 Nous sommes le ${fmt(parisNow() + ":00+01:00")} (heure de Paris, ${parisNow()}).
 ${agendaText}
 Pour ajouter, déplacer un événement, ajouter ou cocher une tâche, appelle l'outil correspondant (on demandera confirmation). Tu ne peux PAS supprimer : si on te le demande, dis-le gentiment.
-Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Mais SEULEMENT si la dernière phrase le demande explicitement (mets, lance, règle, coupe, enlève…) : une question (« dans combien de temps passe le bus ? », « tu as mis l'alarme ? ») appelle une réponse orale, jamais une action. Ne refais pas une action déjà faite plus tôt dans la conversation. Un FILM, une SÉRIE ou un ANIMÉ à regarder (« je veux regarder X », « mets X sur le PC ») → d'abord cherche_film, puis, si on te demande de le lancer, action_telephone type film_ordi avec le lien exact d'une offre (gratuite de préférence ; jamais de site pirate). Une vidéo YouTube, une bande-annonce, ou n'importe quelle autre vidéo « sur le PC / l'ordi / l'écran / le portable » → video_ordi (jamais youtube, qui joue seulement le son sur le téléphone) ; une musique sans ordinateur mentionné → youtube ou radio sur le téléphone. Après une vidéo lancée sur un ordinateur, la suite de la conversation (« le son », « coupe », « pause », « monte », « à la moitié »…) concerne CET ordinateur (type ordi, même cible), pas le téléphone.
+Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, appelle action_telephone : tu PEUX le faire, ne dis jamais le contraire. Mais SEULEMENT si la dernière phrase le demande explicitement (mets, lance, règle, coupe, enlève…) : une question (« dans combien de temps passe le bus ? », « tu as mis l'alarme ? ») appelle une réponse orale, jamais une action. Ne refais pas une action déjà faite plus tôt dans la conversation. Un FILM, une SÉRIE ou un ANIMÉ à regarder (« je veux regarder X », « mets X sur le PC ») : s'il est dans la liste « Nos films … sur le disque » du contexte, c'est notre copie → action_telephone type film_disque (titre exact, cible portable par défaut), sans chercher ailleurs ; sinon d'abord cherche_film, puis, si on te demande de le lancer, action_telephone type film_ordi avec le lien exact d'une offre (gratuite de préférence ; jamais de site pirate). Une vidéo YouTube, une bande-annonce, ou n'importe quelle autre vidéo « sur le PC / l'ordi / l'écran / le portable » → video_ordi (jamais youtube, qui joue seulement le son sur le téléphone) ; une musique sans ordinateur mentionné → youtube ou radio sur le téléphone. Après une vidéo lancée sur un ordinateur, la suite de la conversation (« le son », « coupe », « pause », « monte », « à la moitié »…) concerne CET ordinateur (type ordi, même cible), pas le téléphone.
 Les horaires des prochains bus sont dans les informations du tableau de bord : pour « dans combien de temps », calcule l'écart avec l'heure actuelle.
 C'est une conversation : réponds naturellement, enchaîne sur ce qui vient d'être dit, et pose une question de relance seulement si c'est vraiment utile.
 Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le plus probable ; si vraiment c'est incompréhensible, demande de répéter.`;
@@ -799,11 +800,11 @@ Deno.serve(async (req) => {
     return json(r?.ok ? { ok: true } : { error: "ntfy " + (r?.status ?? "réseau") }, r?.ok ? 200 : 502);
   }
   if (body.action === "disque") { // disque de la Freebox : LECTURE SEULE (seul l'appel « ls » de l'API fichiers est utilisé, jamais d'écriture ni de suppression)
-    const path = String(body.path ?? "/");
-    if (!path.startsWith("/") || path.includes("..") || path.length > 400) return json({ error: "chemin invalide" }, 400);
+    // seulement les dossiers de films (promis à Luka : rien d'autre n'est lu)
+    const path = String(body.path ?? "/DD Alexandrine/Film");
+    if (!/^\/DD Alexandrine\/(Film|Film Luka)(\/|$)/.test(path) || path.includes("..") || path.length > 400) return json({ error: "chemin refusé" }, 400);
     const enc = (x: string) => btoa(String.fromCharCode(...new TextEncoder().encode(x)));
     const raw = (dir: string) => fbxAuth(`/fs/ls/${encodeURIComponent(enc(dir))}?onlyFolder=0&countSubFolder=0&removeHidden=1`);
-    if (body.raw === true) { try { return json({ ok: await raw(path) }); } catch (e) { return json({ error: (e as Error).message }, 502); } }
     const ls = async (dir: string) => {
       const r = await raw(dir);
       return (Array.isArray(r) ? r : Array.isArray(r?.entries) ? r.entries : []).filter((f: any) => f.name !== "." && f.name !== "..")
@@ -831,7 +832,7 @@ Deno.serve(async (req) => {
   }
   if (body.action === "pc") { // commandes vers les ordinateurs (canal ntfy secret, écouté par alfred-pc sur chaque ordi)
     const topic = String(body.topic ?? ""), cible = String(body.cible ?? ""), cmd = String(body.cmd ?? "");
-    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable)$/.test(cible) || !/^(video|ouvrir|pause|lecture|plus_fort|moins_fort|couper_son|remettre_son|regler_volume|fermer|allumer)$/.test(cmd))
+    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable)$/.test(cible) || !/^(video|ouvrir|lire|pause|lecture|plus_fort|moins_fort|couper_son|remettre_son|regler_volume|fermer|allumer)$/.test(cmd))
       return json({ error: "commande invalide" }, 400);
     const mac = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(String(body.mac ?? "")) ? String(body.mac).toLowerCase() : "";
     let online: boolean | null = null, wol = false;
@@ -839,7 +840,7 @@ Deno.serve(async (req) => {
       const hosts = await fbxAuth("/lan/browser/pub/").catch(() => null);
       const h = (hosts ?? []).find((x: any) => String(x.l2ident?.id ?? "").toLowerCase() === mac);
       online = h ? !!h.active : null;
-      if ((cmd === "video" || cmd === "ouvrir" || cmd === "allumer") && online !== true)
+      if ((cmd === "video" || cmd === "ouvrir" || cmd === "lire" || cmd === "allumer") && online !== true)
         wol = await fbxPost("/lan/wol/pub/", { mac, password: "" }).then(() => true, (e) => { console.log("wol", (e as Error).message); return false; });
     }
     if (cmd === "allumer") return json({ ok: { online, wol } });
@@ -849,6 +850,11 @@ Deno.serve(async (req) => {
       const url = String(body.url ?? "");
       if (!STREAM_HOSTS.test(url)) return json({ error: "lien refusé" }, 400);
       msg = { ...msg, url, title: String(body.title ?? "").slice(0, 120) };
+    }
+    if (cmd === "lire") { // un fichier du disque de la Freebox (lu par le PC via le partage Windows, en lecture seule)
+      const chemin = String(body.chemin ?? "");
+      if (!/^(Film|Film Luka)\/[^\x00-\x1f]+\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg)$/i.test(chemin) || chemin.includes("..")) return json({ error: "fichier refusé" }, 400);
+      msg = { ...msg, chemin, title: String(body.title ?? "").slice(0, 120) };
     }
     if (cmd === "video") {
       const v = (await ytSearch(String(body.q ?? "").slice(0, 200)))[0];
