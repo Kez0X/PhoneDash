@@ -38,7 +38,7 @@
     }
     const ctx = [window.alfredContext?.() || "",
       "IMPORTANT : cette conversation se passe PAR ÉCRIT, dans l'appli ntfy du téléphone de Luka (il n'est peut-être pas à la maison). C'est Luka qui écrit.",
-      "Réponds par écrit : pas d'émotion entre crochets, pas de [fin], phrases courtes, tu peux faire une petite liste avec des tirets. Pour un film ou un site, donne l'adresse complète en clair (https://…), JAMAIS au format Markdown [texte](lien) : l'appli ne l'affiche pas.",
+      "Réponds par écrit, en tutoyant TOUJOURS Luka (jamais de vous, jamais « Souhaitez-vous ») : pas d'émotion entre crochets, pas de [fin], phrases courtes, tu peux faire une petite liste avec des tirets. Pour un film ou un site, donne l'adresse complète en clair (https://…), JAMAIS au format Markdown [texte](lien) : l'appli ne l'affiche pas.",
       window.lukaHome?.() ? "" : "Luka n'est pas à la maison : ne lance rien qui fasse du bruit sur le téléphone du tableau de bord (musique, minuteur)."].join(" ");
     let d;
     const ask = () => post({ action: "ask", question: q, history, context: ctx, services: JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]') });
