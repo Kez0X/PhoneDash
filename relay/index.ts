@@ -122,7 +122,9 @@ async function fbx(path: string, init: RequestInit = {}, session?: string) {
     ...init, client: fbxClient,
     headers: { "Content-Type": "application/json", ...(session ? { "X-Fbx-App-Auth": session } : {}) },
   } as RequestInit);
-  const d = await r.json();
+  const txt = await r.text();
+  let d: any;
+  try { d = JSON.parse(txt); } catch { throw new Error(`Freebox HTTP ${r.status} ${path.slice(0, 60)} : ${txt.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 120)}`); }
   if (!d.success) throw new Error(`Freebox : ${d.error_code ?? r.status}`);
   return d.result;
 }
