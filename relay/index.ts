@@ -802,9 +802,13 @@ Deno.serve(async (req) => {
     const path = String(body.path ?? "/");
     if (!path.startsWith("/") || path.includes("..") || path.length > 400) return json({ error: "chemin invalide" }, 400);
     const enc = (x: string) => btoa(String.fromCharCode(...new TextEncoder().encode(x)));
-    const ls = async (dir: string) => ((await fbxAuth(`/fs/ls/${encodeURIComponent(enc(dir))}?onlyFolder=0&countSubFolder=0&removeHidden=1`)) ?? [])
-      .filter((f: any) => f.name !== "." && f.name !== "..")
-      .map((f: any) => ({ nom: f.name, dossier: f.type === "dir", taille: f.size ?? 0, modif: f.modification ?? 0 }));
+    const raw = (dir: string) => fbxAuth(`/fs/ls/${encodeURIComponent(enc(dir))}?onlyFolder=0&countSubFolder=0&removeHidden=1`);
+    if (body.raw === true) { try { return json({ ok: await raw(path) }); } catch (e) { return json({ error: (e as Error).message }, 502); } }
+    const ls = async (dir: string) => {
+      const r = await raw(dir);
+      return (Array.isArray(r) ? r : []).filter((f: any) => f.name !== "." && f.name !== "..")
+        .map((f: any) => ({ nom: f.name, dossier: f.type === "dir", taille: f.size ?? 0, modif: f.modification ?? 0 }));
+    };
     try {
       if (body.scan !== true) return json({ ok: await ls(path) });
       // inventaire récursif des vidéos (profondeur 6, 4000 entrées max)
