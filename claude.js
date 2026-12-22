@@ -296,7 +296,7 @@
       window.radioPlaying?.() ? `Radio en cours : ${window.radioState().station}.` : "",
       window.watchContext?.() || "",
       window.speedContext?.() || "",
-      window.DASH_FILMS?.length ? `Derniers films trouvés (pour film_ordi, utilise un de ces liens exacts) : ${window.DASH_FILMS.slice(0, 3).map((f) => `${f.titre} → ${[...f.gratuit.map((o) => `${o.nom} (gratuit) ${o.lien}`), ...f.abonnement.slice(0, 3).map((o) => `${o.nom} (abonnement) ${o.lien}`)].join(", ") || "pas de lien"}`).join(" ; ")}.` : "",
+      window.DASH_FILMS?.length ? `Derniers films trouvés (pour film_ordi, utilise un de ces liens exacts) : ${window.DASH_FILMS.slice(0, 3).map((f) => `${f.titre} → ${[...f.gratuit.map((o) => `${o.nom} (gratuit) ${o.lien}`), ...f.abonnement.filter((o) => JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]').some((n) => o.nom.toLowerCase().startsWith(n.toLowerCase()))).map((o) => `${o.nom} (notre abonnement) ${o.lien}`)].join(", ") || "pas de lien"}`).join(" ; ")}.` : "",
       window.alfredTimersText?.() ? `Minuteurs/alarmes en cours : ${window.alfredTimersText()}.` : "",
       window.DASH_BATTERY ? `Batterie de ce téléphone (celui du tableau de bord) : ${window.DASH_BATTERY.pct} %, ${window.DASH_BATTERY.charging ? "branché sur secteur" : "sur batterie"}, ${window.DASH_BATTERY.text}.` : "",
     ].filter(Boolean).join(" ");

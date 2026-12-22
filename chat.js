@@ -4,6 +4,10 @@
 // Ses propres réponses portent le tag « robot » : elles sont ignorées ici (pas de boucle).
 // Alfred ne PARLE jamais pour ce chat : tout est écrit. Les actions bruyantes sur le téléphone (musique, minuteur)
 // ne sont faites que si Luka est à la maison.
+// Sécurité : le canal ntfy n'est protégé que par son nom secret. Toute ACTION (agenda, téléphone, ordinateurs, télé…)
+// exige donc un code Google Authenticator (TOTP, 6 chiffres, change toutes les 30 s ; secret dans localStorage « chat-totp »).
+// Un code valide autorise les actions pendant 2 min ; un code ne sert qu'une fois ; 5 codes faux → actions bloquées 15 min.
+// Les simples questions restent libres.
 (() => {
   const topic = localStorage.getItem("chat-topic");
   if (!topic || !/^[\w-]{10,64}$/.test(topic)) return;
@@ -19,20 +23,68 @@
   const reply = (msg) => post({ action: "notify", topic, title: "Alfred", msg: msg.slice(0, 3000), tags: "robot" }).catch((e) => log("envoi raté " + e));
   const clean = (t) => String(t || "").replace(/^\s*\[[^\]]*\]\s*/, "").replace(/\s*\[fin\]\s*$/i, "").trim();
 
+  // --- code à usage unique (RFC 6238, compatible Google Authenticator) ---
+  const b32 = (str) => {
+    const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = ""; const out = [];
+    for (const c of str.replace(/[\s=]/g, "").toUpperCase()) { const v = A.indexOf(c); if (v < 0) throw new Error("secret invalide"); bits += v.toString(2).padStart(5, "0"); }
+    for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2));
+    return new Uint8Array(out);
+  };
+  async function totpAt(counter) {
+    const key = await crypto.subtle.importKey("raw", b32(localStorage.getItem("chat-totp")), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+    const msg = new ArrayBuffer(8); new DataView(msg).setUint32(4, counter);
+    const h = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg)), o = h[19] & 15;
+    return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, "0");
+  }
+  let fails = 0, lockUntil = 0, authUntil = 0, held = null;
+  async function checkCode(code) {
+    if (!localStorage.getItem("chat-totp") || Date.now() < lockUntil) return false;
+    const now = Math.floor(Date.now() / 30000), last = +localStorage.getItem("chat-totp-last") || 0;
+    for (const c of [now, now - 1, now + 1]) {
+      if (c > last && (await totpAt(c)) === code) { localStorage.setItem("chat-totp-last", String(c)); fails = 0; return true; }
+    }
+    if (++fails >= 5) { lockUntil = Date.now() + 15 * 60000; fails = 0; log("5 codes faux : actions bloquées 15 min"); }
+    return false;
+  }
+  const authed = () => Date.now() < authUntil;
+  const ASK_CODE = "🔒 Pour ça, il me faut ton code Google Authenticator (les 6 chiffres d'« Alfred »). Envoie-le, je m'en occupe.";
+  window.chatTotpTest = async () => totpAt(Math.floor(Date.now() / 30000)).then((c) => c.length === 6); // vérifie que le secret est lisible, sans l'afficher
+
+  async function runLocal(local, text) {
+    if (NOISY.test(local.type) && !window.lukaHome?.()) return "Tu n'es pas à la maison, je ne lance rien sur le téléphone du salon.";
+    return (await window.alfredDoLocal?.(local)) || text || "C'est fait.";
+  }
+  async function runHeld(h) {
+    if (h.kind === "do") { const d = await post({ action: "do", op: h.op }).catch((e) => ({ error: String(e) })); return d.error ? "Je n'ai pas réussi à le faire, désolé." : d.ok.text; }
+    return runLocal(h.local, h.text);
+  }
+
   let history = [], pending = null, lastT = 0;
   const seen = new Set(JSON.parse(localStorage.getItem("chat-seen") || "[]"));
   const NOISY = /^(radio|youtube|minuteur|alarme|volume_radio|volume_voix)$/;
 
   async function handle(q) {
-    log("question : " + q);
+    log("question : " + q.replace(/\b\d{3}\s?\d{3}\b/g, "••••••"));
+    // un code à 6 chiffres dans le message ?
+    const cm = q.match(/(?:^|\s)(\d{3})\s?(\d{3})(?=\s|[.!]?$)/);
+    let badCode = false;
+    if (cm) {
+      q = q.replace(cm[0], " ").trim();
+      if (await checkCode(cm[1] + cm[2])) authUntil = Date.now() + 2 * 60000;
+      else badCode = true;
+    }
+    if (held && Date.now() - held.t > 3 * 60000) held = null;
+    if (badCode && (held || !q)) return reply(Date.now() < lockUntil ? "Trop de codes faux : les actions sont bloquées 15 minutes." : "Code incorrect ou expiré. Renvoie le code affiché en ce moment.");
+    if (held && authed()) { const h = held; held = null; const r = await runHeld(h); if (!q) return reply(r); reply(r); }
+    if (!q) return reply(authed() ? "Code bon ✅ Tu peux me demander une action pendant 2 minutes." : "Je n'ai rien en attente.");
     if (Date.now() - lastT > 30 * 60000) history = []; // nouvelle conversation après 30 min de silence
     lastT = Date.now();
     // confirmation d'une modification d'agenda / de tâche
     if (pending) {
       const op = pending; pending = null;
       if (/^\s*(oui|ok|d'accord|vas-y|go|confirme|yes|ouais)\b/i.test(q)) {
-        const d = await post({ action: "do", op }).catch((e) => ({ error: String(e) }));
-        return reply(d.error ? "Je n'ai pas réussi à le faire, désolé." : d.ok.text);
+        if (!authed()) { held = { kind: "do", op, t: Date.now() }; return reply(badCode ? "Code incorrect ou expiré. Renvoie le code affiché en ce moment." : ASK_CODE); }
+        return reply(await runHeld({ kind: "do", op }));
       }
       if (/^\s*(non|annule|laisse|stop)\b/i.test(q)) return reply("D'accord, je ne change rien.");
     }
@@ -52,8 +104,8 @@
     if (d.ok.films?.length) window.cineRender?.(d.ok.films);
     if (d.ok.confirm) pending = d.ok.confirm;
     if (d.ok.local) {
-      if (NOISY.test(d.ok.local.type) && !window.lukaHome?.()) text = "Tu n'es pas à la maison, je ne lance rien sur le téléphone du salon.";
-      else text = (await window.alfredDoLocal?.(d.ok.local)) || text || "C'est fait.";
+      if (authed()) text = await runLocal(d.ok.local, text);
+      else { held = { kind: "local", local: d.ok.local, text, t: Date.now() }; text = badCode ? "Code incorrect ou expiré. Renvoie le code affiché en ce moment." : ASK_CODE; }
     }
     if (d.ok.page && window.DASH_PAGES?.includes(d.ok.page)) { window.dashGoTo?.(d.ok.page); text ||= `J'affiche la page ${d.ok.page}.`; }
     if (/^\W*silence\W*$/i.test(text)) text = "Je n'ai pas bien compris, tu peux reformuler ?";
