@@ -569,3 +569,5 @@ body.night #radio .r-m { color: #3a4256; }
 .dq-ep { background: #1d2333; border: 0; border-radius: 8px; color: inherit; padding: 8px 10px; font: inherit; font-size: 13px; text-align: left; }
 .dq-ep.vu { border-left: 3px solid #3b5bdb; }
 .dq-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #222a3d; border: 1px solid #3b5bdb; border-radius: 12px; padding: 10px 14px; z-index: 60; max-width: 90vw; }
+.disque > .card, .dq-top { flex: 0 0 auto; }
+.dq-grid { flex: 0 0 auto; }

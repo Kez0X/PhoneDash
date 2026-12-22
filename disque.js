@@ -80,6 +80,7 @@
   window.DASH_DISQUE = cat?.items ?? [];
 
   // ---------- affiches (JustWatch, une fois par titre) ----------
+  if (localStorage.getItem("disque-posters-v") !== "2") { localStorage.removeItem("disque-posters"); localStorage.setItem("disque-posters-v", "2"); }
   const posters = JSON.parse(localStorage.getItem("disque-posters") || "{}");
   const queue = []; let active = 0;
   function wantPoster(titre, img) {
@@ -92,8 +93,12 @@
       if (titre in posters) { if (posters[titre]) img.src = posters[titre]; continue; }
       active++;
       post({ action: "cine", q: titre }).then((d) => {
-        const f = (Array.isArray(d.ok) ? d.ok : d.ok?.films ?? [])[0];
-        posters[titre] = f?.affiche || "";
+        // on ne garde l'affiche que si le titre trouvé ressemble vraiment au nôtre (sinon : tuile sans affiche)
+        const words = (x) => norm(x).split(" ").filter((w) => w.length > 2 && !/^(les|des|une|the|and|film)$/.test(w));
+        const want = words(titre);
+        const sim = (f) => { const got = new Set(words(f.titre)); const hit = want.filter((w) => got.has(w)).length; return want.length ? hit / Math.max(want.length, got.size) : 0; };
+        const L = (Array.isArray(d.ok) ? d.ok : d.ok?.films ?? []).filter((f) => f.affiche).map((f) => [sim(f), f]).sort((a, b) => b[0] - a[0]);
+        posters[titre] = L[0] && L[0][0] >= 0.5 ? L[0][1].affiche : "";
         localStorage.setItem("disque-posters", JSON.stringify(posters));
         document.querySelectorAll(`img[data-poster="${CSS.escape(titre)}"]`).forEach((i) => { if (posters[titre]) i.src = posters[titre]; });
       }).catch(() => {}).finally(() => { active--; setTimeout(pump, 300); });
