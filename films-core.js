@@ -126,8 +126,11 @@
   window.DASH_DISQUE = cat?.items ?? [];
 
   // ---------- affiches (JustWatch, une fois par titre, seulement si le titre correspond) ----------
-  if (localStorage.getItem("disque-posters-v") !== "2") { localStorage.removeItem("disque-posters"); localStorage.setItem("disque-posters-v", "2"); }
+  if (localStorage.getItem("disque-posters-v") !== "3") { localStorage.removeItem("disque-posters"); localStorage.setItem("disque-posters-v", "3"); }
   const posters = JSON.parse(localStorage.getItem("disque-posters") || "{}");
+  const miss = JSON.parse(localStorage.getItem("disque-posters-miss") || "{}"); // titre → date du « pas trouvé »
+  for (const t in posters) if (!posters[t] && !(Date.now() - (miss[t] || 0) < 7 * 864e5)) delete posters[t];
+  const errs = (window.__posterErr = []);
   const queue = []; let active = 0;
   const words = (x) => norm(x).split(" ").filter((w) => w.length > 2 && !/^(les|des|une|the|and|film)$/.test(w));
   function setPoster(titre) {
@@ -139,13 +142,15 @@
       if (titre in posters) { setPoster(titre); continue; }
       active++;
       post({ action: "cine", q: titre }).then((d) => {
+        if (d.error || !Array.isArray(d.ok)) { errs.push(titre + " : " + (d.error || "réponse vide")); return; } // pas retenu : on réessaiera
         const want = words(titre);
         const sim = (f) => { const got = new Set(words(f.titre)); const hit = want.filter((w) => got.has(w)).length; return want.length ? hit / Math.max(want.length, got.size) : 0; };
         const L = (Array.isArray(d.ok) ? d.ok : d.ok?.films ?? []).filter((f) => f.affiche).map((f) => [sim(f), f]).sort((a, b) => b[0] - a[0]);
         posters[titre] = L[0] && L[0][0] >= 0.5 ? L[0][1].affiche : "";
+        if (!posters[titre]) { miss[titre] = Date.now(); localStorage.setItem("disque-posters-miss", JSON.stringify(miss)); }
         localStorage.setItem("disque-posters", JSON.stringify(posters));
         setPoster(titre);
-      }).catch(() => {}).finally(() => { active--; setTimeout(pump, 300); });
+      }).catch((e) => errs.push(titre + " : " + e.message)).finally(() => { active--; setTimeout(pump, 300); });
     }
   }
   const io = new IntersectionObserver((es) => es.forEach((e) => {
@@ -237,7 +242,7 @@
         }
       }
       $$(".nf-body").innerHTML = html;
-      root.querySelectorAll("img[data-poster]").forEach((img) => { img.onload = () => img.parentElement.classList.add("has"); io.observe(img); });
+      root.querySelectorAll("img[data-poster]").forEach((img) => { img.onload = () => img.parentElement.classList.add("has"); img.onerror = () => errs.push("image " + img.dataset.poster); io.observe(img); });
     }
     function openSerie(it) {
       const p = $$(".nf-panel"), nx = nextEp(it), seasons = {};
