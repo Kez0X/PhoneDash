@@ -806,7 +806,7 @@ Deno.serve(async (req) => {
     if (body.raw === true) { try { return json({ ok: await raw(path) }); } catch (e) { return json({ error: (e as Error).message }, 502); } }
     const ls = async (dir: string) => {
       const r = await raw(dir);
-      return (Array.isArray(r) ? r : []).filter((f: any) => f.name !== "." && f.name !== "..")
+      return (Array.isArray(r) ? r : Array.isArray(r?.entries) ? r.entries : []).filter((f: any) => f.name !== "." && f.name !== "..")
         .map((f: any) => ({ nom: f.name, dossier: f.type === "dir", taille: f.size ?? 0, modif: f.modification ?? 0 }));
     };
     try {
