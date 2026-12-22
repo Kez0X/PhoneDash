@@ -32,9 +32,16 @@ Liste établie le 19 décembre 2026, pour la session de l'après-midi.
 - [ ] Choisir le menu de la semaine prochaine → liste de courses partagée.
 - [ ] Ajouter de nouvelles recettes au catalogue.
 
-## À faire le 22/12 (noté le 21/12 au soir)
+## À faire le 22/12
 - [ ] Chat ntfy : mot de passe obligatoire pour les actions (agenda, lancer sur le PC, musique) ; les questions restent libres.
 - [ ] Chat ntfy : Alfred doit toujours tutoyer (il a écrit « Souhaitez-vous »).
 - [ ] Caler les seuils chuchoté / fort sur les relevés « [style …] » des journaux.
 - [ ] PC fixe (Windows) : lui apprendre à ouvrir les films (commande « ouvrir »).
 - [ ] Plus tard : envoyer des fichiers des PC via ntfy (dossiers autorisés, pièce jointe ≤ 15 Mo ou lien temporaire).
+- [ ] Relier Alfred aux PC pour des tâches plus larges (avec la sécurité à 3 niveaux décidée le 20/12).
+- [ ] Sécuriser les communications (chat ntfy, commandes vers les PC, relais).
+- [ ] Disque dur des films branché sur la Freebox + plateforme pour les regarder sur tous les appareils.
+- [ ] Ouvrir films / séries / plateformes sur la télé du salon (Fire TV Stick salon).
+- [ ] Choisir l'appareil où démarrer (PC portable, PC fixe, télé du salon) depuis le tableau de bord ET depuis ntfy (mot de passe).
+- [ ] Revue de la solution par un agent extérieur : est-ce la bonne, limites actuelles, améliorations, comparaison avec « skydive » (à préciser).
+- [ ] Affiner les réglages des discussions avec Alfred.
