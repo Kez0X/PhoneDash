@@ -126,6 +126,7 @@ async function fbx(path: string, init: RequestInit = {}, session?: string) {
   let d: any;
   try { d = JSON.parse(txt); } catch { throw new Error(`Freebox HTTP ${r.status} ${path.slice(0, 60)} : ${txt.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 120)}`); }
   if (!d.success) throw new Error(`Freebox : ${d.error_code ?? r.status}`);
+  // (les erreurs de session sont « auth_required » / « invalid_session » : seules celles-là justifient une reconnexion)
   return d.result;
 }
 async function hmacSha1(key: string, msg: string) {
@@ -135,6 +136,8 @@ async function hmacSha1(key: string, msg: string) {
 }
 let fbxSession = "";
 let fbxLogin: Promise<void> | null = null;
+// Reconnexion SEULEMENT si la session a expiré (sinon la Freebox bloque : « Limite de connexion dépassée »)
+const AUTH_ERR = /auth_required|invalid_session|invalid_token|HTTP 403/;
 async function ensureFbx(force = false) {
   if (fbxSession && !force) return;
   fbxLogin ??= (async () => {
@@ -150,13 +153,13 @@ async function ensureFbx(force = false) {
 async function fbxPost(path: string, body: unknown) {
   await ensureFbx();
   const go = () => fbx(path, { method: "POST", body: JSON.stringify(body) }, fbxSession);
-  try { return await go(); } catch { await ensureFbx(true); return go(); }
+  try { return await go(); } catch (e) { if (!AUTH_ERR.test((e as Error).message)) throw e; await ensureFbx(true); return go(); }
 }
 // Appel avec session ; reconnexion une fois si la session a expiré
 async function fbxAuth(path: string) {
   await ensureFbx();
   try { return await fbx(path, {}, fbxSession); }
-  catch { await ensureFbx(true); return fbx(path, {}, fbxSession); }
+  catch (e) { if (!AUTH_ERR.test((e as Error).message)) throw e; await ensureFbx(true); return fbx(path, {}, fbxSession); }
 }
 async function box() {
   const [c, hosts, aps] = await Promise.all([fbxAuth("/connection/"), fbxAuth("/lan/browser/pub/"), fbxAuth("/wifi/ap/")]);
@@ -818,7 +821,8 @@ Deno.serve(async (req) => {
       const VID = /\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg|iso)$/i, SUB = /\.(srt|ass|ssa|sub|idx|vtt)$/i;
       const out: any[] = [], dirs: any[] = []; let seen = 0;
       const walk = async (dir: string, depth: number) => {
-        const L = await ls(dir);
+        let L: any[];
+        try { L = await ls(dir); } catch (e) { dirs.push({ path: dir, erreur: (e as Error).message.slice(0, 120) }); if (/Limite de connexion/.test((e as Error).message)) throw e; return; }
         dirs.push({ path: dir, n: L.length, taille: L.reduce((a: number, f: any) => a + (f.dossier ? 0 : f.taille), 0) });
         for (const f of L) {
           if (++seen > 4000) return;
