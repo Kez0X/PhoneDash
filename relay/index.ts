@@ -798,6 +798,33 @@ Deno.serve(async (req) => {
       headers: { Title: String(body.title ?? "PhoneDash").normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 120), Tags: String(body.tags ?? "house"), Priority: String(body.priority ?? "default") } }).catch(() => null);
     return json(r?.ok ? { ok: true } : { error: "ntfy " + (r?.status ?? "réseau") }, r?.ok ? 200 : 502);
   }
+  if (body.action === "disque") { // disque de la Freebox : LECTURE SEULE (seul l'appel « ls » de l'API fichiers est utilisé, jamais d'écriture ni de suppression)
+    const path = String(body.path ?? "/");
+    if (!path.startsWith("/") || path.includes("..") || path.length > 400) return json({ error: "chemin invalide" }, 400);
+    const enc = (x: string) => btoa(String.fromCharCode(...new TextEncoder().encode(x)));
+    const ls = async (dir: string) => ((await fbxAuth(`/fs/ls/${encodeURIComponent(enc(dir))}?onlyFolder=0&countSubFolder=0&removeHidden=1`)) ?? [])
+      .filter((f: any) => f.name !== "." && f.name !== "..")
+      .map((f: any) => ({ nom: f.name, dossier: f.type === "dir", taille: f.size ?? 0, modif: f.modification ?? 0 }));
+    try {
+      if (body.scan !== true) return json({ ok: await ls(path) });
+      // inventaire récursif des vidéos (profondeur 6, 4000 entrées max)
+      const VID = /\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg|iso)$/i, SUB = /\.(srt|ass|ssa|sub|idx|vtt)$/i;
+      const out: any[] = [], dirs: any[] = []; let seen = 0;
+      const walk = async (dir: string, depth: number) => {
+        const L = await ls(dir);
+        dirs.push({ path: dir, n: L.length, taille: L.reduce((a: number, f: any) => a + (f.dossier ? 0 : f.taille), 0) });
+        for (const f of L) {
+          if (++seen > 4000) return;
+          const full = (dir.endsWith("/") ? dir : dir + "/") + f.nom;
+          if (f.dossier) { if (depth < 6) await walk(full, depth + 1); }
+          else if (VID.test(f.nom)) out.push({ path: full, nom: f.nom, taille: f.taille, modif: f.modif });
+          else if (SUB.test(f.nom)) out.push({ path: full, nom: f.nom, taille: f.taille, sous_titre: true });
+        }
+      };
+      await walk(path, 0);
+      return json({ ok: { fichiers: out, dossiers: dirs, tronque: seen > 4000 } });
+    } catch (e) { return json({ error: (e as Error).message }, 502); }
+  }
   if (body.action === "pc") { // commandes vers les ordinateurs (canal ntfy secret, écouté par alfred-pc sur chaque ordi)
     const topic = String(body.topic ?? ""), cible = String(body.cible ?? ""), cmd = String(body.cmd ?? "");
     if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable)$/.test(cible) || !/^(video|ouvrir|pause|lecture|plus_fort|moins_fort|couper_son|remettre_son|regler_volume|fermer|allumer)$/.test(cmd))
