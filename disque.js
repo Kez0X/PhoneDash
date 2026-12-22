@@ -66,7 +66,8 @@
     return items;
   }
   async function scan() {
-    const res = await Promise.all(["Film", "Film Luka"].map((d) => post({ action: "disque", path: ROOT + d, scan: true })));
+    const res = []; // l'un après l'autre : la Freebox n'aime pas les requêtes en parallèle
+    for (const d of ["Film", "Film Luka"]) res.push(await post({ action: "disque", path: ROOT + d, scan: true }));
     const err = res.find((r) => r.error);
     if (err) throw new Error(err.error);
     const files = res.flatMap((r) => r.ok.fichiers);

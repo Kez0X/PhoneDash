@@ -822,7 +822,9 @@ Deno.serve(async (req) => {
       const out: any[] = [], dirs: any[] = []; let seen = 0;
       const walk = async (dir: string, depth: number) => {
         let L: any[];
-        try { L = await ls(dir); } catch (e) { dirs.push({ path: dir, erreur: (e as Error).message.slice(0, 120) }); if (/Limite de connexion/.test((e as Error).message)) throw e; return; }
+        const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+        await pause(150); // la Freebox bloque les requêtes trop rapprochées (« Limite de connexion dépassée »)
+        try { L = await ls(dir).catch(async (e) => { if (!/Limite de connexion/.test((e as Error).message)) throw e; await pause(5000); return ls(dir); }); } catch (e) { dirs.push({ path: dir, erreur: (e as Error).message.slice(0, 120) }); if (/Limite de connexion/.test((e as Error).message)) throw e; return; }
         dirs.push({ path: dir, n: L.length, taille: L.reduce((a: number, f: any) => a + (f.dossier ? 0 : f.taille), 0) });
         for (const f of L) {
           if (++seen > 4000) return;
