@@ -20,10 +20,11 @@
   <script>
     const ui = Films.mount(document.getElementById("app"), {
       deviceKey: "films-device",
+      // PC fixe retiré (23/12) : pas de micro ni de sortie son pour l'instant — à remettre s'il a des enceintes :
+      // { id: "fixe", nom: "PC fixe", ok: false, pourquoi: "Le PC fixe ne sait pas encore lire les films du disque." },
       devices: [
         { id: "ici", nom: "Ce téléphone", ok: true },
         { id: "portable", nom: "PC portable", ok: true },
-        { id: "fixe", nom: "PC fixe", ok: false, pourquoi: "Le PC fixe ne sait pas encore lire les films du disque." },
         { id: "salon", nom: "Télé du salon", ok: true },
       ],
     });

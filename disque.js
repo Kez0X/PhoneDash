@@ -7,9 +7,9 @@
   (document.querySelector(".page[data-title='Cinéma']") ?? document.querySelector(".page[data-title='Repas']"))?.after(page);
   const ui = window.Films.mount(page, {
     deviceKey: "disque-device", delay: 8000,
+    // PC fixe retiré (23/12) : pas de sortie son pour l'instant — à remettre s'il a des enceintes
     devices: [
       { id: "portable", nom: "PC portable", ok: true },
-      { id: "fixe", nom: "PC fixe", ok: false, pourquoi: "Le PC fixe ne sait pas encore lire les films du disque." },
       { id: "salon", nom: "Télé du salon", ok: true },
     ],
   });
