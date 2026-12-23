@@ -474,7 +474,7 @@
     if (cmd === "ouvrir") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller, le film s'ouvrira s'il se réveille dans la minute.` : `C'est parti sur ${pc.nom}.`;
     if (cmd === "allumer") return o.online ? `${Nom} est déjà allumé.` : o.wol ? `J'ai envoyé le signal de réveil à ${pc.nom}. S'il ne s'allume pas, il faudra le faire à la main.` : `Je n'ai pas pu envoyer le signal de réveil à ${pc.nom}.`;
     if (o.online === false) return cible === "portable" ? `${Nom} n'est pas connecté au Wi-Fi de la maison.` : `${Nom} a l'air éteint.`;
-    return { pause: "Pause.", lecture: "C'est reparti.", plus_fort: `Je monte le son sur ${pc.nom}.`, moins_fort: `Je baisse le son sur ${pc.nom}.`, couper_son: `Je coupe le son sur ${pc.nom}.`, remettre_son: `Je remets le son sur ${pc.nom}.`, regler_volume: `Je mets le son à ${Math.max(0, Math.min(100, Math.round(+a.niveau || 50)))} % sur ${pc.nom}.`, fermer: "Je ferme la vidéo." }[cmd] || "C'est fait.";
+    return { pause: "Pause.", lecture: "C'est reparti.", avancer: "J'avance de 10 secondes.", reculer: "Je recule de 10 secondes.", plus_fort: `Je monte le son sur ${pc.nom}.`, moins_fort: `Je baisse le son sur ${pc.nom}.`, couper_son: `Je coupe le son sur ${pc.nom}.`, remettre_son: `Je remets le son sur ${pc.nom}.`, regler_volume: `Je mets le son à ${Math.max(0, Math.min(100, Math.round(+a.niveau || 50)))} % sur ${pc.nom}.`, fermer: "Je ferme la vidéo." }[cmd] || "C'est fait.";
   }
   window.alfredPc = pcCmd;
   async function doLocal(a) {

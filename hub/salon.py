@@ -5,7 +5,7 @@
 SIGNÉES par le relais Supabase (même clé que les PC : HMAC-SHA256, ±90 s, jeton à usage unique).
 Il pilote la Fire TV du salon par ADB sur le Wi-Fi de la maison :
   lire   → VLC ouvre le fichier du disque de la Freebox (partage Windows, lecture seule)
-  pause / lecture / fermer / plus_fort / moins_fort / couper_son / remettre_son → touches de la télécommande
+  pause / lecture / avancer / reculer (10 s) / fermer / plus_fort / moins_fort / couper_son / remettre_son → touches de la télécommande
 
 Fichiers privés (dans le dossier de Termux, 600) : ~/.phonedash/{topic, sign, smb_user, smb_pass, tv}
 """
@@ -26,7 +26,7 @@ TV = (CFG / "tv").read_text().strip() if (CFG / "tv").exists() else "192.168.1.1
 LOG = CFG / "salon.log"
 NONCE_FILE = CFG / "nonces.json"
 FILE_RE = re.compile(r"^(Film|Film Luka)/[^\x00]+\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg)$", re.I)
-KEYS = {"pause": "85", "lecture": "85", "plus_fort": "24", "moins_fort": "25", "couper_son": "164", "remettre_son": "164"}
+KEYS = {"pause": "85", "lecture": "85", "avancer": "90", "reculer": "89", "plus_fort": "24", "moins_fort": "25", "couper_son": "164", "remettre_son": "164"}
 
 try:
     SEEN = {k: float(v) for k, v in json.loads(NONCE_FILE.read_text()).items()}
@@ -76,6 +76,8 @@ def play(chemin):
     url = (f"smb://{q((CFG / 'smb_user').read_text().strip())}:{q((CFG / 'smb_pass').read_text().strip())}"
            f"@192.168.1.254/DD%20Alexandrine/{urllib.parse.quote(chemin)}")
     adb("shell", "input", "keyevent", "224")  # réveille la télé si elle est en veille
+    adb("shell", "am", "force-stop", "org.videolan.vlc")  # un film déjà en cours : VLC ignorerait le nouveau
+    time.sleep(1)
     adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-t", "video/*", "-d", f"'{url}'",
         "-n", "org.videolan.vlc/org.videolan.vlc.gui.video.VideoPlayerActivity")
 

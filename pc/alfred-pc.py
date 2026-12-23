@@ -131,15 +131,19 @@ def play_file(chemin):
     threading.Thread(target=lambda: log(f"mpv terminé (code {p.wait()})"), daemon=True).start()
 
 
-def mpv_pause():
+def mpv_send(*command):
     try:
         with socket.socket(socket.AF_UNIX) as c:
             c.settimeout(2)
             c.connect(MPV_SOCK)
-            c.sendall(b'{"command":["cycle","pause"]}\n')
+            c.sendall(json.dumps({"command": list(command)}).encode() + b"\n")
         return True
     except OSError:
         return False
+
+
+def mpv_pause():
+    return mpv_send("cycle", "pause")
 
 
 def video(vid):
@@ -198,6 +202,7 @@ def set_volume(niveau):
 
 ACTIONS = {
     "pause": play_pause, "lecture": play_pause, "fermer": close_video,
+    "avancer": lambda: mpv_send("seek", 10), "reculer": lambda: mpv_send("seek", -10),
     "plus_fort": lambda: volume("+"), "moins_fort": lambda: volume("-"),
     "couper_son": lambda: run("wpctl", "set-mute", SINK, "1"),
     "remettre_son": lambda: run("wpctl", "set-mute", SINK, "0"),

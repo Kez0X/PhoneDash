@@ -192,6 +192,13 @@
     if (d.error) return /commande invalide|PC non reli/.test(d.error) ? "Ce téléphone n'est pas encore relié aux ordinateurs." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     return d.ok.online === false ? `${pc.nom[0].toUpperCase() + pc.nom.slice(1)} a l'air éteint : j'essaie de le réveiller, « ${titre} » partira s'il se réveille dans la minute.` : `C'est parti sur ${pc.nom} : « ${titre} ».`;
   }
+  // télécommande : pause, 10 s, volume, fermer (sur le PC ou la télé du salon)
+  async function remote(cible, cmd) {
+    if (window.alfredPc) return window.alfredPc({ type: "ordi", commande: cmd, cible }); // tableau de bord
+    const pc = PCS[cible] ?? { nom: "la télé du salon", mac: "" };
+    const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible, cmd, mac: pc.mac }).catch((e) => ({ error: e.message }));
+    return d.error ? `Je n'ai pas réussi à joindre ${pc.nom}.` : "";
+  }
   // une offre d'une plateforme (Arte, france.tv, TF1+, M6+, Netflix) : sur le PC en plein écran, ou ici dans l'appli/le site
   async function openOffer(cible, lien, titre) {
     if (cible === "ici") { window.open(lien, "_blank", "noopener"); return `J'ouvre « ${titre} »…`; }
@@ -203,7 +210,10 @@
     if (d.error) return /commande invalide|PC non reli/.test(d.error) ? "Ce téléphone n'est pas encore relié aux ordinateurs." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     return d.ok.online === false ? `${pc.nom[0].toUpperCase() + pc.nom.slice(1)} a l'air éteint : j'essaie de le réveiller.` : `C'est parti sur ${pc.nom} : « ${titre} ».`;
   }
+  const nowAll = () => JSON.parse(localStorage.getItem("films-now") || "{}"); // appareil → { k, chemin, titre, t }
+  const setNow = (cible, v) => { const n = nowAll(); if (v) n[cible] = v; else delete n[cible]; localStorage.setItem("films-now", JSON.stringify(n)); };
   async function playItem(it, cible, ep) {
+    if (cible !== "ici") setNow(cible, { k: it.type === "serie" ? "s:" + it.dir : "f:" + it.chemin, chemin: it.type === "serie" ? (ep ?? nextEp(it)).chemin : it.chemin, titre: it.titre, t: Date.now() });
     if (it.type === "serie") {
       ep ??= nextEp(it);
       watched[it.dir] = { chemin: ep.chemin, t: Date.now() }; saveWatched();
@@ -225,6 +235,7 @@
       </div>
       <div class="nf-info muted small"></div>
       <div class="nf-body"></div>
+      <div class="nf-remote" hidden></div>
       <div class="nf-panel" hidden></div>
       <div class="nf-toast" hidden></div>`;
     const $$ = (s) => root.querySelector(s);
@@ -236,7 +247,34 @@
         <b>${esc(it.titre)}</b><small>${it.type === "serie" ? `${it.eps.length} épisodes` : go(it.taille)}</small>
       </button>`;
     const byKey = () => new Map((cat?.items ?? []).map((it) => [it.type === "serie" ? "s:" + it.dir : "f:" + it.chemin, it]));
+    const RBTN = [["prev", "⏮", "Épisode précédent"], ["reculer", "⏪", "Reculer de 10 s"], ["pause", "⏯", "Pause / lecture"], ["avancer", "⏩", "Avancer de 10 s"], ["next", "⏭", "Épisode suivant"],
+      ["moins_fort", "🔉", "Moins fort"], ["plus_fort", "🔊", "Plus fort"], ["couper_son", "🔇", "Couper / remettre le son"], ["fermer", "⏹", "Fermer"]];
+    function renderRemote() {
+      const r = $$(".nf-remote");
+      if (device === "ici" || !devices.find((d) => d.id === device)?.ok) { r.hidden = true; root.classList.remove("nf-hasremote"); return; }
+      const n = nowAll()[device], it = n && byKey().get(n.k), ep = it?.type === "serie" ? it.eps.find((e) => e.chemin === n.chemin) : null;
+      const i = ep ? it.eps.indexOf(ep) : -1;
+      r.innerHTML = `<div class="nf-rnow">${n ? `<b>${esc(n.titre)}</b>${ep ? ` · ${esc(ep.nom)}` : ""}` : `<span class="muted">Télécommande · ${esc(devices.find((d) => d.id === device).nom)}</span>`}</div>
+        <div class="nf-rbtns">${RBTN.map(([c, ic, lb]) => `<button data-rc="${c}" title="${lb}" aria-label="${lb}" ${(c === "prev" && i < 1) || (c === "next" && (i < 0 || i + 1 >= it.eps.length)) ? "disabled" : ""}>${ic}</button>`).join("")}</div>`;
+      r.hidden = false; root.classList.add("nf-hasremote");
+    }
+    let muted = false;
+    async function onRemote(c) {
+      if (c === "prev" || c === "next") {
+        const n = nowAll()[device], it = n && byKey().get(n.k);
+        if (!it || it.type !== "serie") return;
+        const ep = it.eps[it.eps.findIndex((e) => e.chemin === n.chemin) + (c === "next" ? 1 : -1)];
+        if (!ep) return;
+        toast(await playItem(it, device, ep)); render(); return;
+      }
+      if (c === "couper_son") { c = muted ? "remettre_son" : "couper_son"; muted = !muted; }
+      if (c === "fermer") setNow(device, null);
+      const msg = await remote(device, c);
+      if (msg && !/^(Pause|C'est reparti|J'avance|Je recule|Je monte|Je baisse|Je coupe|Je remets|Je ferme|C'est fait)/.test(msg)) toast(msg);
+      renderRemote();
+    }
     function render() {
+      renderRemote();
       const items = cat?.items ?? [];
       root.querySelectorAll("[data-dev]").forEach((b) => b.classList.toggle("on", b.dataset.dev === device));
       const org = organize(items);
@@ -297,7 +335,8 @@
     }
     root.addEventListener("click", async (e) => {
       const dv = e.target.closest("[data-dev]"), c = e.target.closest("[data-cat]"), t = e.target.closest(".nf-tile"), ep = e.target.closest("[data-ep]");
-      const of = e.target.closest("[data-offer]");
+      const of = e.target.closest("[data-offer]"), rc = e.target.closest("[data-rc]");
+      if (rc) { rc.classList.add("hit"); setTimeout(() => rc.classList.remove("hit"), 250); return onRemote(rc.dataset.rc); }
       if (of) return toast(await openOffer(device, of.dataset.offer, of.dataset.otitre));
       if (dv) { device = dv.dataset.dev; localStorage.setItem(opts.deviceKey, device); const d = devices.find((x) => x.id === device); if (!d.ok) toast(d.pourquoi); render(); }
       else if (c) { catF = c.dataset.cat; render(); root.scrollTop = 0; }

@@ -59,3 +59,13 @@ body.nf-app { margin: 0; background: #0b0d12; color: #e9ecf5; font-family: syste
 .nf-woffers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .nf-woffers button { background: #2a2a2a; color: #fff; border: 1px solid #444; border-radius: 16px; padding: 5px 12px; font: inherit; font-size: .85em; }
 .nf-cat h2 small { font-weight: normal; opacity: .6; font-size: .6em; margin-left: 6px; }
+/* télécommande (PC / télé du salon) */
+.nf-remote { position: sticky; bottom: 0; z-index: 40; margin-top: 14px; background: #171c29ee; backdrop-filter: blur(8px); border: 1px solid #2a3247; border-radius: 16px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+.nf-remote[hidden] { display: none; }
+.nf-rnow { font-size: 13px; padding: 0 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nf-rbtns { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
+.nf-rbtns button { background: #1d2333; border: 1px solid #2a3247; border-radius: 10px; color: inherit; font-size: 18px; padding: 9px 0; min-width: 0; }
+.nf-rbtns button[data-rc="pause"] { background: #3b5bdb; border-color: #3b5bdb; }
+.nf-rbtns button:disabled { opacity: .3; }
+.nf-rbtns button.hit { transform: scale(.9); filter: brightness(1.4); }
+.nf-hasremote .nf-toast { bottom: calc(120px + env(safe-area-inset-bottom)); }
