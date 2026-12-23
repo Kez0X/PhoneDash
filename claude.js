@@ -470,7 +470,12 @@
       case "radio_stop": return (await window.radioLocal("arrête la musique")) || "Il n'y a pas de musique.";
       case "volume_radio": return window.radioPlaying() ? window.radioLocal(lvl.replace("volume", "volume radio")) : "Il n'y a pas de musique en cours.";
       case "volume_voix": return voiceVolume("parle " + lvl);
-      case "video_ordi": case "ordi": case "film_ordi": return pcCmd(a);
+      case "video_ordi": { // filet de sécurité : un film qu'on a sur le disque → notre copie, pas YouTube (sauf bande-annonce, clip…)
+        const m = !/bande|annonce|trailer|teaser|clip|musique|chanson|extrait|r[ée]sum[ée]|analyse/i.test(a.recherche || "") && window.Films?.find(a.recherche || "");
+        if (m && m.score >= 2) return window.disqueLancer({ titre: m.item.titre, cible: a.cible });
+        return pcCmd(a);
+      }
+      case "ordi": case "film_ordi": return pcCmd(a);
       case "film_disque": return a.chemin ? pcCmd(a) : (window.disqueLancer?.(a) ?? "Je n'ai pas encore le catalogue du disque.");
     }
     return "";

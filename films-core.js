@@ -275,13 +275,26 @@
   }
 
   // ---------- pour Alfred ----------
+  // retrouver un titre du catalogue (« Spider-Man 3 » = « SpiderMan 3 ») : score 3 exact, 2 contenu, 1 tous les mots
+  function find(q) {
+    const items = cat?.items ?? [];
+    const qn = norm(q), qc = qn.replace(/ /g, "");
+    if (!qn) return null;
+    const score = (it) => {
+      const t = norm(it.titre), tc = t.replace(/ /g, "");
+      if (t === qn || tc === qc) return 3;
+      if (t.length > 3 && (tc.includes(qc) || qc.includes(tc))) return 2;
+      const w = qn.split(" ").filter((x) => x.length > 2);
+      return w.length && w.every((x) => tc.includes(x)) ? 1 : 0;
+    };
+    const best = items.map((it) => [score(it), it]).filter(([n]) => n > 0).sort((x, y) => y[0] - x[0] || x[1].titre.length - y[1].titre.length)[0];
+    return best ? { score: best[0], item: best[1] } : null;
+  }
   async function lancerTitre(a) {
     const items = cat?.items ?? [];
     if (!items.length) return "Je n'ai pas encore le catalogue du disque.";
-    const qn = norm(a.titre);
-    if (!qn) return "Quel film veux-tu regarder ?";
-    const score = (it) => { const t = norm(it.titre); if (t === qn) return 3; if (t.includes(qn) || qn.includes(t)) return 2; const w = qn.split(" ").filter((x) => x.length > 2); return w.length && w.every((x) => t.includes(x)) ? 1 : 0; };
-    const best = items.map((it) => [score(it), it]).filter(([s]) => s > 0).sort((x, y) => y[0] - x[0])[0]?.[1];
+    if (!norm(a.titre)) return "Quel film veux-tu regarder ?";
+    const best = find(a.titre)?.item;
     if (!best) return `Je ne trouve pas « ${a.titre} » sur le disque.`;
     return playItem(best, a.cible === "fixe" ? "fixe" : a.cible === "salon" ? "salon" : "portable");
   }
@@ -293,7 +306,7 @@
     return s.length > 6000 ? s.slice(0, 6000) + "…" : s;
   }
 
-  window.Films = { mount, scan, organize, lancerTitre, contexte, get items() { return cat?.items ?? []; } };
+  window.Films = { mount, scan, organize, lancerTitre, contexte, find, get items() { return cat?.items ?? []; } };
   window.disqueLancer = lancerTitre;
   window.disqueContexte = contexte;
 })();
