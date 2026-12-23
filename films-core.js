@@ -303,7 +303,19 @@
     $$(".nf-q").addEventListener("input", (e) => { q = e.target.value; render(); webSearch(q); });
     async function refresh(force) {
       if (!force && cat && Date.now() - cat.t < 24 * 3600e3) return render();
-      if (!window.Repas?.getKey()) { $$(".nf-info").textContent = "Ce téléphone n'a pas la clé du foyer : ouvre une fois le lien du foyer (celui de PrepMyMeal)."; return; }
+      if (!window.Repas?.getKey()) {
+        const box = $$(".nf-info");
+        box.innerHTML = `Ce téléphone n'a pas encore la clé du foyer. Colle-la ici (ou le lien du foyer en entier) :
+          <div style="display:flex;gap:6px;margin-top:6px"><input class="nf-key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clé du foyer" style="flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid #444;background:#151922;color:inherit">
+          <button class="nf-keyok" style="padding:8px 14px;border-radius:8px">OK</button></div>`;
+        box.querySelector(".nf-keyok").onclick = () => {
+          let v = box.querySelector(".nf-key").value.trim();
+          const m = v.match(/cle=([^&\s]+)/); if (m) v = decodeURIComponent(m[1]);
+          if (!v) return;
+          localStorage.setItem("repas.key", v); refresh(true);
+        };
+        return;
+      }
       $$(".nf-info").textContent = "Lecture du disque… (une trentaine de secondes)";
       try { await scan(); } catch (e) { $$(".nf-info").textContent = "Disque injoignable : " + e.message; return; }
       render();
