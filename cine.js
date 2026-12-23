@@ -10,11 +10,6 @@
     { nom: "france.tv", url: "https://www.france.tv/films/", note: "films, séries" },
     { nom: "TF1+", url: "https://www.tf1.fr/", note: "films, séries, compte gratuit" },
     { nom: "M6+", url: "https://www.m6.fr/", note: "films, séries, compte gratuit" },
-    { nom: "Pluto TV", url: "https://pluto.tv/fr/on-demand", note: "films et chaînes en continu" },
-    { nom: "Rakuten TV", url: "https://www.rakuten.tv/fr", note: "films gratuits avec pub" },
-    { nom: "Crunchyroll", url: "https://www.crunchyroll.com/fr/", note: "animés, une partie gratuite" },
-    { nom: "ADN", url: "https://animationdigitalnetwork.com/", note: "animés, épisodes gratuits" },
-    { nom: "YouTube films", url: "https://www.youtube.com/feed/storefront", note: "films gratuits avec pub" },
     { nom: "Netflix", url: "https://www.netflix.com/browse", note: "notre abonnement", sub: true },
   ];
 

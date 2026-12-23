@@ -502,10 +502,12 @@ async function cine(q: string) {
       titre: c.title, annee: c.originalReleaseYear, type: n.objectType === "SHOW" ? "série" : "film",
       affiche: c.posterUrl ? "https://images.justwatch.com" + String(c.posterUrl).replace("{profile}", "s332").replace("{format}", "webp") : "",
       fiche: c.fullPath ? "https://www.justwatch.com" + c.fullPath : "", resume: String(c.shortDescription ?? "").slice(0, 300),
-      gratuit: group(["FREE", "ADS"]), abonnement: group(["FLATRATE", "FLATRATE_AND_BUY"]), location: group(["RENT", "BUY"]),
+      gratuit: group(["FREE", "ADS"]).filter((o: any) => FREE_OK.test(o.nom)), abonnement: group(["FLATRATE", "FLATRATE_AND_BUY"]), location: group(["RENT", "BUY"]),
     };
   });
 }
+// Plateformes gratuites retenues par Luka (23/12) : Arte, france.tv, TF1+, M6+ (+ Netflix, notre abonnement).
+const FREE_OK = /arte|france\s*\.?\s*tv|tf1|m6|6play/i;
 // Seulement ce que le foyer peut regarder : les offres gratuites + les abonnements qu'on a (liste envoyée par le téléphone).
 const cineText = (L: any[], owned: string[]) => {
   const mine = (o: any) => owned.some((n) => o.nom.toLowerCase().startsWith(n.toLowerCase()));
