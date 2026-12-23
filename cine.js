@@ -10,6 +10,7 @@
     { nom: "france.tv", url: "https://www.france.tv/films/", note: "films, séries" },
     { nom: "TF1+", url: "https://www.tf1.fr/", note: "films, séries, compte gratuit" },
     { nom: "M6+", url: "https://www.m6.fr/", note: "films, séries, compte gratuit" },
+    { nom: "Franime", url: "https://franime.fr/", note: "animés, compte gratuit" },
     { nom: "Netflix", url: "https://www.netflix.com/browse", note: "notre abonnement", sub: true },
   ];
 

@@ -462,7 +462,7 @@
   async function pcCmd(a) {
     const topic = localStorage.getItem("pc-topic");
     if (!topic) return "Les ordinateurs ne sont pas encore reliés à moi.";
-    const cible = a.cible === "fixe" ? "fixe" : "portable", pc = PCS[cible], Nom = pc.nom[0].toUpperCase() + pc.nom.slice(1);
+    const cible = a.cible === "fixe" ? "fixe" : a.cible === "salon" ? "salon" : "portable", pc = PCS[cible] ?? { nom: "la télé du salon", mac: "" }, Nom = pc.nom[0].toUpperCase() + pc.nom.slice(1);
     const cmd = a.type === "video_ordi" ? "video" : a.type === "film_ordi" ? "ouvrir" : a.type === "film_disque" ? "lire" : a.commande || "";
     if (cmd === "ouvrir" && !a.lien) return "Je n'ai pas le lien du film. Redis-moi lequel tu veux regarder ?";
     const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac, url: a.lien, chemin: a.chemin, title: a.titre || "" }).catch((e) => ({ error: e.message }));

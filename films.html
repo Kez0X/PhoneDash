@@ -17,7 +17,7 @@
   <main id="app" class="nf-root"></main>
   <script src="../PrepMyMeal/core.js?v=1"></script>
   <script>window.Repas?.captureKeyFromUrl?.();</script>
-  <script src="films-core.js?v=7"></script>
+  <script src="films-core.js?v=8"></script>
   <script>
     const ui = Films.mount(document.getElementById("app"), {
       deviceKey: "films-device",
@@ -25,7 +25,7 @@
         { id: "ici", nom: "Ce téléphone", ok: true },
         { id: "portable", nom: "PC portable", ok: true },
         { id: "fixe", nom: "PC fixe", ok: false, pourquoi: "Le PC fixe ne sait pas encore lire les films du disque." },
-        { id: "salon", nom: "Télé du salon", ok: false, pourquoi: "La télé du salon n'est pas encore reliée." },
+        { id: "salon", nom: "Télé du salon", ok: true },
       ],
     });
     document.getElementById("nf-reload").onclick = () => ui.refresh();

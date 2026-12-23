@@ -179,10 +179,10 @@
       location.href = `intent://192.168.1.254/${path}#Intent;scheme=smb;package=org.videolan.vlc;type=video/*;S.title=${encodeURIComponent(titre)};S.browser_fallback_url=${encodeURIComponent("https://play.google.com/store/apps/details?id=org.videolan.vlc")};end`;
       return "J'ouvre VLC… (à la maison seulement)";
     }
-    if (cible === "salon") return "La télé du salon n'est pas encore reliée (il me faut le modèle de la Fire TV).";
+    // salon : le téléphone du tableau de bord (Termux, hub/salon.py) pilote la Fire TV ; même canal signé que les PC
     if (cible === "fixe") return "Le PC fixe ne sait pas encore lire les films du disque.";
     if (window.alfredPc) return window.alfredPc({ type: "film_disque", chemin, titre, cible }); // tableau de bord
-    const pc = PCS[cible] ?? PCS.portable;
+    const pc = PCS[cible] ?? { nom: "la télé du salon", mac: "" };
     const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible, cmd: "lire", chemin, title: titre, mac: pc.mac }).catch((e) => ({ error: e.message }));
     if (d.error) return /commande invalide|PC non reli/.test(d.error) ? "Ce téléphone n'est pas encore relié aux ordinateurs." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     return d.ok.online === false ? `${pc.nom[0].toUpperCase() + pc.nom.slice(1)} a l'air éteint : j'essaie de le réveiller, « ${titre} » partira s'il se réveille dans la minute.` : `C'est parti sur ${pc.nom} : « ${titre} ».`;

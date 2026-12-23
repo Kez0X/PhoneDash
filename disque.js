@@ -10,7 +10,7 @@
     devices: [
       { id: "portable", nom: "PC portable", ok: true },
       { id: "fixe", nom: "PC fixe", ok: false, pourquoi: "Le PC fixe ne sait pas encore lire les films du disque." },
-      { id: "salon", nom: "Télé du salon", ok: false, pourquoi: "La télé du salon n'est pas encore reliée (il me faut le modèle de la Fire TV)." },
+      { id: "salon", nom: "Télé du salon", ok: true },
     ],
   });
   window.disqueRefresh = ui.refresh;
