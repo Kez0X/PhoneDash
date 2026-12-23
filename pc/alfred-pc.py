@@ -126,7 +126,7 @@ def play_file(chemin):
     pl = pathlib.Path(f"/run/user/{os.getuid()}/alfred-play.m3u")
     pl.touch(mode=0o600); pl.chmod(0o600); pl.write_text(url + "\n")
     errlog = open(HOME / ".cache/alfred-mpv.log", "w")  # dernière lecture : pour comprendre un échec
-    p = subprocess.Popen(["mpv", "--fs", "--force-window=yes", "--title=Alfred", f"--input-ipc-server={MPV_SOCK}", "--load-unsafe-playlists", f"--playlist={pl}"],
+    p = subprocess.Popen(["mpv", "--fs", "--force-window=yes", "--title=Alfred", f"--input-ipc-server={MPV_SOCK}", "--load-unsafe-playlists", "--save-position-on-quit", "--no-write-filename-in-watch-later-config", f"--playlist={pl}"],
                          stdout=errlog, stderr=errlog, start_new_session=True)
     threading.Thread(target=lambda: log(f"mpv terminé (code {p.wait()})"), daemon=True).start()
 
