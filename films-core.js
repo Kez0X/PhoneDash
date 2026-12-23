@@ -187,6 +187,17 @@
     if (d.error) return /commande invalide|PC non reli/.test(d.error) ? "Ce téléphone n'est pas encore relié aux ordinateurs." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     return d.ok.online === false ? `${pc.nom[0].toUpperCase() + pc.nom.slice(1)} a l'air éteint : j'essaie de le réveiller, « ${titre} » partira s'il se réveille dans la minute.` : `C'est parti sur ${pc.nom} : « ${titre} ».`;
   }
+  // une offre d'une plateforme (Arte, france.tv, TF1+, M6+, Netflix) : sur le PC en plein écran, ou ici dans l'appli/le site
+  async function openOffer(cible, lien, titre) {
+    if (cible === "ici") { window.open(lien, "_blank", "noopener"); return `J'ouvre « ${titre} »…`; }
+    if (cible === "salon") return "La télé du salon n'est pas encore reliée.";
+    if (cible === "fixe") return "Le PC fixe n'est pas encore relié.";
+    if (window.alfredPc) return window.alfredPc({ type: "film_ordi", lien, titre, cible });
+    const pc = PCS[cible] ?? PCS.portable;
+    const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible, cmd: "ouvrir", url: lien, title: titre, mac: pc.mac }).catch((e) => ({ error: e.message }));
+    if (d.error) return /commande invalide|PC non reli/.test(d.error) ? "Ce téléphone n'est pas encore relié aux ordinateurs." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
+    return d.ok.online === false ? `${pc.nom[0].toUpperCase() + pc.nom.slice(1)} a l'air éteint : j'essaie de le réveiller.` : `C'est parti sur ${pc.nom} : « ${titre} ».`;
+  }
   async function playItem(it, cible, ep) {
     if (it.type === "serie") {
       ep ??= nextEp(it);
@@ -231,7 +242,8 @@
       const nq = norm(q);
       if (nq) {
         const L = items.filter((i) => norm(i.titre).includes(nq) || norm(i.coll).includes(nq) || (i.type === "serie" && i.eps.some((e) => norm(e.nom).includes(nq))));
-        html = `<section class="nf-cat"><h2>Résultats</h2><div class="nf-grid">${L.map(tile).join("") || `<p class="muted">Rien trouvé.</p>`}</div></section>`;
+        html = `<section class="nf-cat"><h2>Sur notre disque</h2><div class="nf-grid">${L.map(tile).join("") || `<p class="muted">Pas sur le disque.</p>`}</div></section>`
+          + (nq.length >= 3 ? `<section class="nf-cat"><h2>Sur nos plateformes <small>Arte, france.tv, TF1+, M6+, Netflix</small></h2><div class="nf-web">${webHtml(q)}</div></section>` : "");
       } else {
         // « Reprendre » : les séries en cours, la plus récente d'abord
         const enCours = items.filter((i) => i.type === "serie" && watched[i.dir]).sort((a, b) => watched[b.dir].t - watched[a.dir].t);
@@ -246,6 +258,30 @@
       $$(".nf-body").innerHTML = html;
       root.querySelectorAll("img[data-poster]").forEach((img) => { img.onload = () => img.parentElement.classList.add("has"); img.onerror = () => errs.push("image " + img.dataset.poster); io.observe(img); });
     }
+    // ---------- recherche sur nos plateformes (JustWatch via le relais), en plus du disque ----------
+    const web = {}; let webT;
+    const own = () => JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]').map((n) => n.toLowerCase());
+    function webHtml(query) {
+      const r = web[norm(query)];
+      if (!r) return `<p class="muted">Recherche…</p>`;
+      if (r.error) return `<p class="muted">Recherche impossible pour l'instant.</p>`;
+      const L = r.list.map((f) => ({ ...f, offres: [...f.gratuit.map((o) => ({ ...o, g: 1 })), ...f.abonnement.filter((o) => own().some((n) => o.nom.toLowerCase().startsWith(n)))] })).filter((f) => f.offres.length);
+      if (!L.length) return `<p class="muted">Pas disponible sur nos plateformes.</p>`;
+      return L.map((f, i) => `<div class="nf-wcard">${f.affiche ? `<img src="${esc(f.affiche)}" alt="">` : `<div class="nf-wnone"></div>`}
+        <div><b>${esc(f.titre)}</b><small>${esc(f.type)}${f.annee ? " · " + f.annee : ""}</small>
+        <div class="nf-woffers">${f.offres.map((o) => `<button data-offer="${esc(o.lien)}" data-otitre="${esc(f.titre)}">${esc(o.nom)}${o.g ? "" : " ★"}</button>`).join("")}</div></div></div>`).join("");
+    }
+    function webSearch(query) {
+      const k = norm(query);
+      clearTimeout(webT);
+      if (k.length < 3 || web[k]) return;
+      webT = setTimeout(async () => {
+        const d = await post({ action: "cine", q: query.trim() }).catch((e) => ({ error: e.message }));
+        web[k] = d.error || !Array.isArray(d.ok) ? { error: true } : { list: d.ok };
+        if (d.error) setTimeout(() => delete web[k], 30000);
+        if (norm(q) === k) { const n = $$(".nf-web"); if (n) n.innerHTML = webHtml(q); }
+      }, 600);
+    }
     function openSerie(it) {
       const p = $$(".nf-panel"), nx = nextEp(it), seasons = {};
       for (const e of it.eps) (seasons[e.saison || "Épisodes"] ??= []).push(e);
@@ -256,13 +292,15 @@
     }
     root.addEventListener("click", async (e) => {
       const dv = e.target.closest("[data-dev]"), c = e.target.closest("[data-cat]"), t = e.target.closest(".nf-tile"), ep = e.target.closest("[data-ep]");
+      const of = e.target.closest("[data-offer]");
+      if (of) return toast(await openOffer(device, of.dataset.offer, of.dataset.otitre));
       if (dv) { device = dv.dataset.dev; localStorage.setItem(opts.deviceKey, device); const d = devices.find((x) => x.id === device); if (!d.ok) toast(d.pourquoi); render(); }
       else if (c) { catF = c.dataset.cat; render(); root.scrollTop = 0; }
       else if (e.target.closest("[data-close]") || e.target.classList.contains("nf-panel")) $$(".nf-panel").hidden = true;
       else if (ep) { const it = byKey().get($$(".nf-panel").dataset.k); $$(".nf-panel").hidden = true; toast(await playItem(it, device, it.eps.find((y) => y.chemin === ep.dataset.ep))); render(); }
       else if (t) { const it = byKey().get(t.dataset.k); if (it.type === "serie") openSerie(it); else toast(await playItem(it, device)); }
     });
-    $$(".nf-q").addEventListener("input", (e) => { q = e.target.value; render(); });
+    $$(".nf-q").addEventListener("input", (e) => { q = e.target.value; render(); webSearch(q); });
     async function refresh(force) {
       if (!force && cat && Date.now() - cat.t < 24 * 3600e3) return render();
       if (!window.Repas?.getKey()) { $$(".nf-info").textContent = "Ce téléphone n'a pas la clé du foyer : ouvre une fois le lien du foyer (celui de PrepMyMeal)."; return; }
