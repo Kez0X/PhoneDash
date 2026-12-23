@@ -165,7 +165,9 @@
   for (const k in watched) if (typeof watched[k] === "string") watched[k] = { chemin: watched[k], t: 0 };
   const saveWatched = () => localStorage.setItem("disque-vus", JSON.stringify(watched));
   function nextEp(s) {
-    const i = s.eps.findIndex((e) => e.chemin === watched[s.dir]?.chemin);
+    const w = watched[s.dir], i = s.eps.findIndex((e) => e.chemin === w?.chemin);
+    // lancé il y a moins de 20 min : on n'a sans doute pas fini (essai, coupure) → on reprend le même épisode
+    if (i >= 0 && Date.now() - (w.t || 0) < 20 * 60 * 1000) return s.eps[i];
     return s.eps[i >= 0 && i + 1 < s.eps.length ? i + 1 : Math.max(i, 0)];
   }
 
