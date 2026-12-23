@@ -871,8 +871,18 @@ Deno.serve(async (req) => {
       if (!v) return json({ error: "aucune vidéo trouvée" }, 404);
       msg = { ...msg, id: v.id, title: v.title };
     }
+    // Signature (secret PC_SIGN_KEY, connu seulement du relais et des PC) : le PC refuse toute commande non signée,
+    // de plus de 90 s ou déjà vue — connaître le nom du canal ne suffit plus pour commander un ordinateur.
+    const signKey = env("PC_SIGN_KEY");
+    if (signKey) {
+      msg.ts = Math.floor(Date.now() / 1000);
+      msg.n = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const canon = JSON.stringify(Object.fromEntries(Object.keys(msg).sort().map((k) => [k, msg[k]])));
+      const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(signKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      msg.sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(canon)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
     const r = await fetch("https://ntfy.sh/" + topic, { method: "POST", body: JSON.stringify(msg) }).catch(() => null);
-    return json(r?.ok ? { ok: { title: msg.title, online, wol } } : { error: "ntfy " + (r?.status ?? "réseau") }, r?.ok ? 200 : 502);
+    return json(r?.ok ? { ok: { title: msg.title, online, wol, signe: !!signKey } } : { error: "ntfy " + (r?.status ?? "réseau") }, r?.ok ? 200 : 502);
   }
   if (body.action === "cine") return json(await settle(cine(String(body.q ?? ""))));
   if (body.action === "yt") return json({ ok: await ytSearch(String(body.q ?? "").slice(0, 200)) });

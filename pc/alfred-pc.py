@@ -9,6 +9,8 @@ Identifiants du partage Windows de la Freebox : ~/.config/phonedash/smb_user et 
 Rien d'autre n'est exécuté : les messages inconnus sont ignorés.
 Code du canal : ~/.config/phonedash/pc_code. Lancé par le service systemd utilisateur alfred-pc.
 """
+import hashlib
+import hmac
 import json
 import os
 import pathlib
@@ -25,6 +27,32 @@ PROFILE = HOME / ".config/alfred-video"
 # N'obéit qu'à la maison : Wi-Fi dont le nom est dans ~/.config/phonedash/pc_home_ssid
 HOME_SSID = (HOME / ".config/phonedash/pc_home_ssid").read_text().strip()
 PROFILE_RE = f"user-data-dir={PROFILE}"
+
+
+# Commandes signées par le relais (HMAC-SHA256) : clé dans ~/.config/phonedash/pc_sign (même valeur que le secret
+# Supabase PC_SIGN_KEY). Si le fichier existe, toute commande non signée, trop vieille (> 90 s) ou rejouée est refusée.
+SIGN_FILE = HOME / ".config/phonedash/pc_sign"
+SIGN_KEY = SIGN_FILE.read_text().strip().encode() if SIGN_FILE.exists() else b""
+SEEN_NONCES = {}
+
+
+def signed_ok(m):
+    if not SIGN_KEY:
+        return True  # pas encore de clé : ancien fonctionnement
+    sig = m.get("sig")
+    if not isinstance(sig, str) or not isinstance(m.get("ts"), int) or not isinstance(m.get("n"), str):
+        return False
+    body = {k: v for k, v in m.items() if k != "sig"}
+    canon = json.dumps(dict(sorted(body.items())), separators=(",", ":"), ensure_ascii=False)
+    good = hmac.new(SIGN_KEY, canon.encode(), hashlib.sha256).hexdigest()
+    now = time.time()
+    if not hmac.compare_digest(good, sig) or abs(now - m["ts"]) > 90 or m["n"] in SEEN_NONCES:
+        return False
+    SEEN_NONCES[m["n"]] = now
+    for n, t in list(SEEN_NONCES.items()):
+        if now - t > 300:
+            del SEEN_NONCES[n]
+    return True
 
 
 def log(m):
@@ -172,6 +200,9 @@ def main():
                     except ValueError:
                         continue
                     if m.get("cible") != ME:
+                        continue
+                    if not signed_ok(m):
+                        log(f"commande NON signée ou invalide, refusée : {m.get('cmd')}")
                         continue
                     if not at_home():
                         log(f"ignoré hors de la maison : {m.get('cmd')}")
