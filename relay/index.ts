@@ -621,6 +621,11 @@ async function ask(body: any) {
     .filter((m: any) => m && typeof m.text === "string" && (m.role === "user" || m.role === "model"))
     .map((m: any) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) }] }));
   const question = String(body.question ?? "").slice(0, 1000);
+  // Chemin rapide : le téléphone envoie directement le son (WAV base64) → un seul appel à Gemini qui transcrit ET répond.
+  // « question » n'est alors que la transcription approximative du téléphone (Vosk), utile aux règles ci-dessous.
+  const audio = typeof body.audio === "string" && body.audio.length < 2_000_000 ? body.audio : "";
+  let heard: string | null = audio ? "" : null;
+  const R = (o: any) => (heard === null ? o : { ...o, heard });
   let ctx = String(body.context ?? "").slice(0, 4000);
   if (!/qui te parle|qui parle/.test(ctx)) ctx = "On ne sait pas qui parle. " + ctx;
   const wantsAgenda = /agenda|rendez|rdv|créneau|creneau|demain|aujourd|semaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|soir|matin|heure|tâche|tache|faire|ajout|note|rappel|déplace|deplace|décale|decale|coche|prévu|prevu|occupé|libre|planning/i.test(question + " " + history.map((h: any) => h.parts[0].text).join(" "));
@@ -644,7 +649,10 @@ Les horaires des prochains bus sont dans les informations du tableau de bord : p
 C'est une conversation : réponds naturellement, enchaîne sur ce qui vient d'être dit, et pose une question de relance seulement si c'est vraiment utile.
 Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le plus probable ; si vraiment c'est incompréhensible, demande de répéter.`;
   const errs: string[] = [];
-  const contents: any[] = [...history, { role: "user", parts: [{ text: question }] }];
+  const contents: any[] = [...history, { role: "user", parts: audio ? [
+    { inlineData: { mimeType: "audio/wav", data: audio } },
+    { text: `Ci-dessus : ce que la personne vient de te dire, à voix haute (le téléphone a cru entendre : « ${question || "?"} », souvent approximatif). Commence TOUJOURS ta réponse par une ligne « ENTENDU: » suivie de ses paroles exactes, mot pour mot, en français (orthographe des noms propres seulement s'ils sont clairement prononcés : Alfred, Oullins, TCL, FIP, Freebox, PrepMyMeal ; rien après « ENTENDU: » s'il n'y a pas de parole compréhensible), puis, à la ligne, ta réponse (ou l'appel d'outil).` },
+  ] : [{ text: question }] }];
   let searches = 0, noTools = false, forced = false;
   // Un ordre clair pour le téléphone (volume, radio, minuteur, alarme) : Gemini doit passer par l'outil,
   // sinon il lui arrive de répondre « c'est fait » sans rien faire.
@@ -670,6 +678,10 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
       console.log("gemini", model, think, r.status, Date.now() - t0, "ms", JSON.stringify(d).slice(0, 300));
       if (!r.ok) { errs.push(`${model}${think ? "" : "-vite"} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); break; }
       const parts = d.candidates?.[0]?.content?.parts ?? [];
+      if (audio) for (const p of parts) if (typeof p.text === "string") {
+        const m = p.text.match(/^\s*ENTENDU\s*:[ \t]*(.*)$/m);
+        if (m) { if (!heard) heard = m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, ""); p.text = p.text.replace(m[0], "").trim(); }
+      }
       const call = parts.find((p: any) => p.functionCall)?.functionCall;
       if (call?.name === "recherche_web" && !noTools) {
         searches++;
@@ -686,16 +698,16 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
         noTools = true;
         continue;
       }
-      if (call?.name === "action_telephone") return { text: parts.map((p: any) => p.text ?? "").join("").trim(), local: call.args ?? {}, model };
-      if (call?.name === "aller_page") return { text: "Voilà.", page: String(call.args?.page ?? ""), model };
+      if (call?.name === "action_telephone") return R({ text: parts.map((p: any) => p.text ?? "").join("").trim(), local: call.args ?? {}, model });
+      if (call?.name === "aller_page") return R({ text: "Voilà.", page: String(call.args?.page ?? ""), model });
       if (call && ag) {
         const plan = planOp(call, ag);
-        if (plan) return { text: plan.summary + " Tu confirmes ?", confirm: plan.op, model };
-        return { text: call.name === "move_event" ? "Je ne peux déplacer que les rendez-vous de ton agenda principal, et je n'ai pas trouvé celui-là dedans. Tu peux préciser ?" : call.name === "complete_task" ? "Je ne trouve pas cette tâche dans ta liste, tu peux préciser ?" : "Je n'ai pas bien compris ce que tu veux modifier, tu peux préciser ?", model };
+        if (plan) return R({ text: plan.summary + " Tu confirmes ?", confirm: plan.op, model });
+        return R({ text: call.name === "move_event" ? "Je ne peux déplacer que les rendez-vous de ton agenda principal, et je n'ai pas trouvé celui-là dedans. Tu peux préciser ?" : call.name === "complete_task" ? "Je ne trouve pas cette tâche dans ta liste, tu peux préciser ?" : "Je n'ai pas bien compris ce que tu veux modifier, tu peux préciser ?", model });
       }
       const text = parts.map((p: any) => p.text ?? "").join("").trim();
       if (phoneOrder && !forced && !noTools) { forced = true; step--; continue; } // ordre sans action : on redemande en imposant l'outil
-      return { text: text || "Désolé, je n'ai pas de réponse.", model, think, ...(films.length ? { films } : {}) };
+      return R({ text: text || "Désolé, je n'ai pas de réponse.", model, think, ...(films.length ? { films } : {}) });
     }
   }
   throw new Error(errs.join(" | "));

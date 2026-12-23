@@ -137,6 +137,7 @@
   function record(waitMs, short, pre) { // short : on attend une réponse brève (« oui », « non »)
     return new Promise((resolve) => {
       if (!wake) return resolve(null);
+      recHint = "";
       rec = { t0: Date.now(), endSilence: short ? 700 : 950, minStart: short ? 1 : 2, minVoice: short ? 2 : 4, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
       if (pre?.length) { // on garde ce son et on considère que la personne parle déjà
         rec.chunks = pre.map((c) => c.data); rec.calib = [0, 0, 0]; rec.floor = Math.min(noiseFloor(), 0.02);
@@ -233,7 +234,11 @@
   }
   // Conversation : il ne part que si on le lui dit, si Gemini juge qu'elle est finie ([fin]),
   // ou après un vrai silence (15 s après une question de sa part, 10 s sinon, une seconde chance comprise).
-  let misses = 0, askedBack = false;
+  let misses = 0, askedBack = false, recHint = "";
+  // Chemin rapide (par défaut) : un seul appel au relais avec le son → Gemini transcrit et répond d'un coup.
+  // localStorage « alfred-fast » = "off" pour revenir à l'ancien fonctionnement (transcription, puis réponse).
+  const fastOn = () => localStorage.getItem("alfred-fast") !== "off";
+  const services = () => JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]');
   async function listen(followUp, pre) {
     if (followUp && ++rounds > 30) return hide();
     if (!followUp) { rounds = 0; misses = 0; }
@@ -248,10 +253,24 @@
     let q = "";
     // empreinte vocale en parallèle de la transcription (sur le téléphone)
     const idP = window.VoiceId?.enrolled().length ? window.VoiceId.identify(lastPcm).catch(() => null) : null;
-    try {
+    const clean = (t) => (t ?? "").trim().replace(/^\s*(eh |hey |ok |dis )?(al)?fred[\s,.!?]*/i, "").replace(/[\s,.]*(c'est )?(à|a) toi[\s.!?]*$/i, "").trim();
+    let fastD = null; // réponse déjà calculée par le chemin rapide
+    try { voiceStyle = analyzeStyle(lastPcm); } catch { voiceStyle = null; }
+    if (fastOn() && !pending) {
+      try {
+        const hint = clean(recHint);
+        const ask = () => post({ action: "ask", audio: wav, question: hint, history, context: context(), services: services() });
+        let d = await ask();
+        if (d.error && /demand|overload|UNAVAILABLE|503|timed out/i.test(d.error) && open) { await new Promise((ok) => setTimeout(ok, 1500)); d = await ask(); }
+        timing("réponse rapide reçue (son → Gemini)");
+        if (!d.error && typeof d.ok?.heard === "string") { q = clean(d.ok.heard) || (d.ok.local || d.ok.confirm || d.ok.page ? hint : ""); fastD = d; }
+        else (window.__fastErr ??= []).push(new Date().toLocaleTimeString() + " " + (d.error || "pas de transcription"));
+      } catch (e) { (window.__fastErr ??= []).push(new Date().toLocaleTimeString() + " " + e.message); }
+    }
+    if (!fastD) try { // ancien chemin (ou secours) : transcription, puis réponse
       const d = await post({ action: "stt", audio: wav });
       timing("transcription reçue");
-      q = (d.ok?.text ?? "").trim().replace(/^\s*(eh |hey |ok |dis )?(al)?fred[\s,.!?]*/i, "").replace(/[\s,.]*(c'est )?(à|a) toi[\s.!?]*$/i, "").trim();
+      q = clean(d.ok?.text);
       speaker = whoSpeaks(d.ok?.voice);
     } catch {}
     voiceNote = "";
@@ -262,7 +281,6 @@
       if (r) { voiceNote = fmt(r); if (r.name) speaker = r.name; }
       else { voiceNote = " [voix : en retard]"; idP.then((r2) => { if (r2?.name) speaker = r2.name; if (r2) (window.__voiceLate ??= []).push(new Date().toLocaleTimeString() + fmt(r2)); }); }
     }
-    try { voiceStyle = analyzeStyle(lastPcm); } catch { voiceStyle = null; }
     if (voiceStyle) voiceNote += ` [style ${voiceStyle.style} voisé ${voiceStyle.voiced.toFixed(2)} f0 ${Math.round(voiceStyle.f0)}]`;
     window.__lastQuestion = q;
     try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + voiceNote + (lastLevel ? ` [niveau ${(lastLevel.voice * 1000).toFixed(1)} → voix ×${distFactor().toFixed(2)}]` : "") + " · " + (q || "(rien compris)"));
@@ -271,7 +289,7 @@
     if (pre && q && isEcho(q)) { (window.__bargeLog ??= []).push("écho ignoré : " + q); return listen(true); } // c'était sa propre voix
     if (!q) return pre || (followUp && ++misses <= 2) ? listen(true) : hide(); // rien compris : en conversation il réécoute, sinon il se tait (souvent un faux réveil)
     misses = 0;
-    think(q);
+    think(q, fastD);
   }
 
   // ---------- Réflexion (relais → Gemini) ----------
@@ -311,7 +329,7 @@
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
     body: JSON.stringify({ key: window.Repas.getKey(), ...body }),
   }).then((r) => r.json());
-  async function think(q) {
+  async function think(q, pre) {
     setState("think"); text.textContent = q;
     if (pending) {
       const op = pending; pending = null;
@@ -371,12 +389,12 @@
     // réponse longue (recherche web, action) : il dit qu'il s'en occupe, pour ne pas laisser un blanc
     const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, voiceVol() * styleGain() * (0.35 + 0.65 * distT())); if (voiceStyle?.style === "chuchote") u.rate = 0.95; speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
     try {
-      const r = await fetch(RELAY, {
+      // chemin rapide : la réponse est déjà là (calculée en même temps que la transcription)
+      let d = pre ?? await fetch(RELAY, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
-        body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context(), services: JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]') }),
-      });
-      let d = await r.json();
+        body: JSON.stringify({ key: window.Repas.getKey(), action: "ask", question: q, history, context: context(), services: services() }),
+      }).then((x) => x.json());
       if (d.error && /demand|overload|UNAVAILABLE|503|timed out/i.test(d.error) && open) { // Gemini saturé : on réessaie une fois
         await new Promise((ok) => setTimeout(ok, 2500));
         d = await fetch(RELAY, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${window.Repas.anonKey}`, apikey: window.Repas.anonKey },
@@ -759,6 +777,7 @@
       const fire = (t, final) => {
         // « va te reposer », « éteins-toi »… entendu par Vosk pendant qu'il écoute : il se ferme tout de suite, sans transcription
         if (open && rec && t && Date.now() - rec.t0 > 300 && BYE_RE.test(t)) { const R = rec; rec = null; timing("au revoir (Vosk) : " + t); hide(); R.resolve(null); return; }
+        if (rec && t) { if (final) rec.vf = ((rec.vf || "") + " " + t).trim(); rec.vp = final ? "" : t; recHint = ((rec.vf || "") + " " + (rec.vp || "")).trim(); }
         if (t && final) { const H = (window.__heardFinal ??= []); H.push(new Date().toLocaleTimeString() + " " + t); if (H.length > 300) H.shift(); }
         if (rec && t && Date.now() - rec.t0 > 600) {
           if (/\b(c'est )?(à|a) toi$/.test(t.trim())) rec.kw = true;
