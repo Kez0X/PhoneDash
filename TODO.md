@@ -47,11 +47,11 @@ Liste établie le 19 décembre 2026, pour la session de l'après-midi.
 - [ ] Affiner les réglages des discussions avec Alfred.
 
 ## À faire le 23/12 (noté le 22/12 au soir)
-- [ ] Vérifier les affiches dans l'appli « Nos films » sur le Pixel (correctif v118) ; sinon déboguer avec window.__posterErr.
-- [ ] Secret Supabase PC_TOPIC (ajouté par Luka ?) → tester « PC portable » depuis l'appli des téléphones.
+- [x] Vérifier les affiches dans l'appli « Nos films » sur le Pixel (correctif v118) ; sinon déboguer avec window.__posterErr.
+- [x] Secret Supabase PC_TOPIC (ajouté par Luka ?) → tester « PC portable » depuis l'appli des téléphones.
 - [ ] Installer l'appli sur le Pixel d'Alexandrine (lien, Installer l'application, VLC, identifiants freebox).
-- [ ] Tester Alfred à la voix / par écrit avec un film du disque (film_disque).
+- [x] (écrit OK, voix à tester) Tester Alfred à la voix / par écrit avec un film du disque (film_disque).
 - [ ] Choisir les dossiers à copier sur le portable (137 Go libres ; Maman + Film Luka + Divers ≈ 51 Go).
 - [ ] Télé du salon : modèle de la Fire TV (Paramètres → Ma Fire TV → À propos) ; PC fixe : lecture des films du disque.
 - [ ] Reprise des séries partagée entre les appareils.
-- [ ] Suite de la revue : signer les commandes PC, un seul appel Gemini (rapidité), tâches larges sur les PC.
+- [x] Commandes PC signées (agent Windows à mettre à jour). - [ ] Suite de la revue : un seul appel Gemini (rapidité), tâches larges sur les PC.
