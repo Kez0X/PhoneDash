@@ -55,3 +55,14 @@ Liste établie le 19 décembre 2026, pour la session de l'après-midi.
 - [ ] Télé du salon : modèle de la Fire TV (Paramètres → Ma Fire TV → À propos) ; PC fixe : lecture des films du disque.
 - [ ] Reprise des séries partagée entre les appareils.
 - [x] Commandes PC signées (agent Windows à mettre à jour). - [ ] Suite de la revue : un seul appel Gemini (rapidité), tâches larges sur les PC.
+
+
+## Fait le 23/12 (fin de matinée)
+- [x] Alfred rapide (un seul appel son → Gemini) + secours ancien chemin
+- [x] Films du disque sur le PC portable (lecture SMB directe)
+- [x] Recherche unifiée disque + Arte / france.tv / TF1+ / M6+ / Netflix
+- [x] Télé du salon : Termux sur le Poco (hub/salon.py) → Fire TV (ADB) → VLC. Testé : Fairy Tail lancé depuis le Pixel
+- [ ] Termux:Boot (relancer le relais de salon après un redémarrage du Poco)
+- [ ] Pause / volume de la télé dans l'appli
+- [ ] PC fixe (agent Windows : lecture disque + signature)
+- [ ] Appli sur le Pixel d'Alexandrine
