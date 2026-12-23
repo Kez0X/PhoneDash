@@ -10,6 +10,10 @@ Il pilote la Fire TV du salon par ADB sur le Wi-Fi de la maison :
 Fichiers privés (dans le dossier de Termux, 600) : ~/.phonedash/{topic, sign, smb_user, smb_pass, tv}
 """
 import hashlib
+import http.server
+import secrets
+import socket
+import threading
 import hmac
 import json
 import pathlib
@@ -68,23 +72,107 @@ def adb(*args, timeout=20):
     return r
 
 
-def play(chemin):
+NOW = {"liste": [], "chemin": None}  # ce qui a été envoyé à la télé (pour reconnaître l'épisode en cours)
+
+
+def my_ip():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect((TV.split(":")[0], 9))
+        return s.getsockname()[0]
+
+
+def serve_once(body, seconds=60):
+    """Sert la liste de lecture UNE fois, sur le Wi-Fi de la maison, à une adresse aléatoire, pendant 60 s au plus
+    (elle contient l'identifiant du partage : jamais écrite sur la télé)."""
+    token = secrets.token_hex(16)
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            ok = self.path == f"/{token}.m3u" and self.client_address[0] == TV.split(":")[0]
+            self.send_response(200 if ok else 404)
+            self.send_header("Content-Type", "audio/x-mpegurl")
+            self.end_headers()
+            if ok:
+                self.wfile.write(body.encode())
+                threading.Thread(target=srv.shutdown, daemon=True).start()
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("0.0.0.0", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Timer(seconds, srv.shutdown).start()
+    return f"http://{my_ip()}:{srv.server_port}/{token}.m3u"
+
+
+def vlc_playing():
+    out = adb("shell", "dumpsys", "activity", "activities").stdout or ""
+    return any("VideoPlayerActivity" in l for l in out.splitlines() if "mResumedActivity" in l or "ResumedActivity" in l)
+
+
+def play(chemin, suite=None):
     if not isinstance(chemin, str) or ".." in chemin or not FILE_RE.match(chemin):
         log(f"fichier refusé : {chemin!r}")
         return
+    suite = [c for c in (suite if isinstance(suite, list) else [])[:12] if isinstance(c, str) and ".." not in c and FILE_RE.match(c)]
     q = lambda x: urllib.parse.quote(x, safe="")
-    url = (f"smb://{q((CFG / 'smb_user').read_text().strip())}:{q((CFG / 'smb_pass').read_text().strip())}"
-           f"@192.168.1.254/DD%20Alexandrine/{urllib.parse.quote(chemin)}")
+    base = (f"smb://{q((CFG / 'smb_user').read_text().strip())}:{q((CFG / 'smb_pass').read_text().strip())}"
+            f"@192.168.1.254/DD%20Alexandrine/")
+    NOW["liste"], NOW["chemin"] = [chemin, *suite], chemin
     adb("shell", "input", "keyevent", "224")  # réveille la télé si elle est en veille
     adb("shell", "am", "force-stop", "org.videolan.vlc")  # un film déjà en cours : VLC ignorerait le nouveau
     time.sleep(1)
-    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-t", "video/*", "-d", f"'{url}'",
+    if suite:  # les épisodes s'enchaînent : VLC lit une liste de lecture servie une seule fois par ce téléphone
+        body = "#EXTM3U\n" + "".join(base + urllib.parse.quote(c) + "\n" for c in NOW["liste"])
+        adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-t", "audio/x-mpegurl", "-d", f"'{serve_once(body)}'", "-p", "org.videolan.vlc")
+        time.sleep(10)
+        if vlc_playing():
+            report(chemin)
+            return
+        log("liste de lecture refusée par VLC : je lance l'épisode seul")
+        adb("shell", "am", "force-stop", "org.videolan.vlc")
+        time.sleep(1)
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-t", "video/*", "-d", f"'{base + urllib.parse.quote(chemin)}'",
         "-n", "org.videolan.vlc/org.videolan.vlc.gui.video.VideoPlayerActivity")
+    report(chemin)
+
+
+def report(chemin):
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{TOPIC}-etat", data=json.dumps({"cible": "salon", "chemin": chemin, "t": int(time.time())}).encode(), method="POST"), timeout=15)
+    except OSError as ex:
+        log(f"état non envoyé : {ex}")
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+
+def watch_loop():
+    """Quand les épisodes s'enchaînent, retrouve celui qui passe (titre de la lecture en cours dans VLC) et le signale."""
+    while True:
+        time.sleep(30)
+        if len(NOW["liste"]) < 2:
+            continue
+        try:
+            out = adb("shell", "dumpsys", "media_session").stdout or ""
+        except Exception:
+            continue
+        m = re.search(r"package=org\.videolan\.vlc.*?description=([^,\n]+)", out, re.S)
+        if not m:
+            continue
+        d = norm(m.group(1))
+        stems = [(c, norm(c.rsplit("/", 1)[-1].rsplit(".", 1)[0])) for c in NOW["liste"]]
+        hit = [c for c, st in stems if st == d] or [c for c, st in stems if st and (st in d or d in st)]
+        if len(hit) == 1 and hit[0] != NOW["chemin"]:  # « épisode 1 » ne doit pas se confondre avec « épisode 10 »
+            NOW["chemin"] = hit[0]
+            report(hit[0])
 
 
 def main():
     since, seen = "90s", set()
     log("démarrage (salon)")
+    threading.Thread(target=watch_loop, daemon=True).start()
     while True:
         try:
             with urllib.request.urlopen(f"https://ntfy.sh/{TOPIC}/json?since={since}", timeout=120) as r:
@@ -106,8 +194,10 @@ def main():
                     cmd = m.get("cmd")
                     log(f"{cmd} {m.get('title', '')}")
                     if cmd == "lire":
-                        play(m.get("chemin"))
+                        play(m.get("chemin"), m.get("suite"))
                     elif cmd == "fermer":
+                        NOW["liste"], NOW["chemin"] = [], None
+                        report(None)
                         adb("shell", "am", "force-stop", "org.videolan.vlc")
                         adb("shell", "input", "keyevent", "3")
                     elif cmd in KEYS:

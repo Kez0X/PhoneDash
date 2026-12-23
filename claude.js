@@ -465,7 +465,7 @@
     const cible = a.cible === "fixe" ? "fixe" : a.cible === "salon" ? "salon" : "portable", pc = PCS[cible] ?? { nom: "la télé du salon", mac: "" }, Nom = pc.nom[0].toUpperCase() + pc.nom.slice(1);
     const cmd = a.type === "video_ordi" ? "video" : a.type === "film_ordi" ? "ouvrir" : a.type === "film_disque" ? "lire" : a.commande || "";
     if (cmd === "ouvrir" && !a.lien) return "Je n'ai pas le lien du film. Redis-moi lequel tu veux regarder ?";
-    const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac, url: a.lien, chemin: a.chemin, title: a.titre || "" }).catch((e) => ({ error: e.message }));
+    const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac, url: a.lien, chemin: a.chemin, suite: Array.isArray(a.suite) ? a.suite : [], title: a.titre || "" }).catch((e) => ({ error: e.message }));
     if (d.error) return /aucune vid/.test(d.error) ? "Je n'ai trouvé aucune vidéo pour ça." : /lien refus/.test(d.error) ? "Ce site-là, je ne peux pas l'ouvrir sur l'ordinateur." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     const o = d.ok;
     if (cmd === "video" && o.online === false && cible === "portable") return `${Nom} n'est pas connecté au Wi-Fi de la maison, je ne peux rien y mettre.`;

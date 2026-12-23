@@ -58,12 +58,12 @@
         if (depth > 1 && SEASON_DIR.test(parts[depth - 1])) depth--; // Film/Lucifer/Saison 1 → « Lucifer »
         const sdir = parts.slice(0, depth).join("/");
         const name = parts[depth - 1] === "Film" ? coll : parts[depth - 1];
-        const s = series.get(sdir) ?? { type: "serie", titre: name, coll, dir: sdir, eps: [], taille: 0 };
+        const s = series.get(sdir) ?? { type: "serie", titre: name, coll, dir: sdir, eps: [], taille: 0, modif: 0 };
         const saison = parts.slice(depth).join(" · ");
-        for (const v of L) { s.eps.push({ chemin: v.rel, nom: nice(v.nom, parts.at(-1)), saison }); s.taille += v.taille; }
+        for (const v of L) { s.eps.push({ chemin: v.rel, nom: nice(v.nom, parts.at(-1)), saison }); s.taille += v.taille; s.modif = Math.max(s.modif, v.modif || 0); }
         series.set(sdir, s);
       } else {
-        for (const v of L) items.push({ type: "film", titre: nice(v.nom, parts.at(-1)), coll, chemin: v.rel, taille: v.taille });
+        for (const v of L) items.push({ type: "film", titre: nice(v.nom, parts.at(-1)), coll, chemin: v.rel, taille: v.taille, modif: v.modif || 0 });
       }
     }
     const collator = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
@@ -113,12 +113,13 @@
   // ---------- catalogue (lu une fois par jour) ----------
   let cat = null;
   try { cat = JSON.parse(localStorage.getItem("disque-cat") || "null"); } catch {}
+  if (cat && cat.v !== 2) cat.t = 0; // ancien catalogue (sans dates d'ajout) : relu au prochain passage
   async function scan() {
     const res = []; // l'un après l'autre : la Freebox n'aime pas les requêtes en parallèle
     for (const d of ["Film", "Film Luka"]) res.push(await post({ action: "disque", path: ROOT + d, scan: true }));
     const err = res.find((r) => r.error);
     if (err) throw new Error(err.error);
-    cat = { t: Date.now(), items: build(res.flatMap((r) => r.ok.fichiers)) };
+    cat = { v: 2, t: Date.now(), items: build(res.flatMap((r) => r.ok.fichiers)) };
     try { localStorage.setItem("disque-cat", JSON.stringify(cat)); } catch { /* trop gros : gardé en mémoire */ }
     window.DASH_DISQUE = cat.items;
     return cat;
@@ -164,6 +165,25 @@
   let watched = JSON.parse(localStorage.getItem("disque-vus") || "{}"); // dossier de la série → { chemin, t }
   for (const k in watched) if (typeof watched[k] === "string") watched[k] = { chemin: watched[k], t: 0 };
   const saveWatched = () => localStorage.setItem("disque-vus", JSON.stringify(watched));
+  // reprise PARTAGÉE entre tous les appareils du foyer (base Supabase, fonctions dash_vus_*), le local sert de secours
+  const rpcVus = (fn, args) => window.Repas?.getKey() ? fetch(`https://gcbmaihnulhvhtfyfvfr.supabase.co/rest/v1/rpc/${fn}`, {
+    method: "POST", headers: { apikey: window.Repas.anonKey, Authorization: `Bearer ${window.Repas.anonKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_key: window.Repas.getKey(), ...args }) }).then((r) => (r.ok ? r.text().then((t) => (t ? JSON.parse(t) : null)) : null)).catch(() => null) : Promise.resolve(null);
+  function markWatched(dir, chemin, t = Date.now()) {
+    if ((watched[dir]?.t || 0) > t) return false;
+    watched[dir] = { chemin, t }; saveWatched();
+    rpcVus("dash_vus_set", { p_dir: dir, p_chemin: chemin, p_t: t });
+    return true;
+  }
+  async function syncWatched() {
+    const remote = await rpcVus("dash_vus_get", {});
+    if (!remote || typeof remote !== "object") return false;
+    let changed = false;
+    for (const [dir, w] of Object.entries(remote)) if ((watched[dir]?.t || 0) < w.t) { watched[dir] = { chemin: w.chemin, t: w.t }; changed = true; }
+    for (const [dir, w] of Object.entries(watched)) if (!remote[dir] || remote[dir].t < w.t) rpcVus("dash_vus_set", { p_dir: dir, p_chemin: w.chemin, p_t: w.t || Date.now() });
+    if (changed) saveWatched();
+    return changed;
+  }
   function nextEp(s) {
     const w = watched[s.dir], i = s.eps.findIndex((e) => e.chemin === w?.chemin);
     // lancé il y a moins de 20 min : on n'a sans doute pas fini (essai, coupure) → on reprend le même épisode
@@ -173,7 +193,7 @@
 
   // ---------- lecture ----------
   const PCS = { portable: { mac: "ba:b5:82:a8:b4:74", nom: "le PC portable" }, fixe: { mac: "a8:6d:aa:52:7a:42", nom: "le PC fixe" } };
-  async function playOn(cible, chemin, titre) {
+  async function playOn(cible, chemin, titre, suite = []) {
     if (cible === "ici") { // ce téléphone : VLC lit le fichier sur le partage Windows de la Freebox
       const path = ("DD Alexandrine/" + chemin).split("/").map(encodeURIComponent).join("/");
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -186,9 +206,9 @@
     }
     // salon : le téléphone du tableau de bord (Termux, hub/salon.py) pilote la Fire TV ; même canal signé que les PC
     if (cible === "fixe") return "Le PC fixe ne sait pas encore lire les films du disque.";
-    if (window.alfredPc) return window.alfredPc({ type: "film_disque", chemin, titre, cible }); // tableau de bord
+    if (window.alfredPc) return window.alfredPc({ type: "film_disque", chemin, titre, cible, suite }); // tableau de bord
     const pc = PCS[cible] ?? { nom: "la télé du salon", mac: "" };
-    const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible, cmd: "lire", chemin, title: titre, mac: pc.mac }).catch((e) => ({ error: e.message }));
+    const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible, cmd: "lire", chemin, suite, title: titre, mac: pc.mac }).catch((e) => ({ error: e.message }));
     if (d.error) return /commande invalide|PC non reli/.test(d.error) ? "Ce téléphone n'est pas encore relié aux ordinateurs." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     return d.ok.online === false ? `${pc.nom[0].toUpperCase() + pc.nom.slice(1)} a l'air éteint : j'essaie de le réveiller, « ${titre} » partira s'il se réveille dans la minute.` : `C'est parti sur ${pc.nom} : « ${titre} ».`;
   }
@@ -216,8 +236,9 @@
     if (cible !== "ici") setNow(cible, { k: it.type === "serie" ? "s:" + it.dir : "f:" + it.chemin, chemin: it.type === "serie" ? (ep ?? nextEp(it)).chemin : it.chemin, titre: it.titre, t: Date.now() });
     if (it.type === "serie") {
       ep ??= nextEp(it);
-      watched[it.dir] = { chemin: ep.chemin, t: Date.now() }; saveWatched();
-      return playOn(cible, ep.chemin, `${it.titre} — ${ep.nom}`);
+      markWatched(it.dir, ep.chemin);
+      const i = it.eps.indexOf(ep), suite = cible === "ici" ? [] : it.eps.slice(i + 1, i + 10).map((e) => e.chemin); // les 9 suivants s'enchaînent
+      return playOn(cible, ep.chemin, `${it.titre} — ${ep.nom}`, suite);
     }
     return playOn(cible, it.chemin, it.titre);
   }
@@ -291,6 +312,9 @@
         // « Reprendre » : les séries en cours, la plus récente d'abord
         const enCours = items.filter((i) => i.type === "serie" && watched[i.dir]).sort((a, b) => watched[b.dir].t - watched[a.dir].t);
         if (enCours.length && catF === "Tout") html += `<section class="nf-cat"><h2>Reprendre</h2><div class="nf-row">${enCours.map(tile).join("")}</div></section>`;
+        // « Ajoutés récemment » : les derniers arrivés sur le disque (date du fichier, ou du dernier épisode d'une série)
+        const recents = items.filter((i) => i.modif).sort((a, b) => b.modif - a.modif).slice(0, 15);
+        if (recents.length >= 3 && catF === "Tout") html += `<section class="nf-cat"><h2>Ajoutés récemment</h2><div class="nf-row">${recents.map(tile).join("")}</div></section>`;
         for (const c of org) {
           if (catF !== "Tout" && c.titre !== catF) continue;
           html += `<section class="nf-cat"><h2>${esc(c.titre)}</h2>${c.rayons.map((r) => `
@@ -364,7 +388,25 @@
       try { await scan(); } catch (e) { $$(".nf-info").textContent = "Disque injoignable : " + e.message; return; }
       render();
     }
+    // ce qui passe sur les PC et la télé (les épisodes s'enchaînent tout seuls) + reprise partagée entre appareils
+    async function syncEtat() {
+      if (!window.Repas?.getKey() || document.hidden) return;
+      let changed = await syncWatched();
+      const d = await post({ action: "etat" }).catch(() => null);
+      const now = nowAll();
+      for (const [cible, s] of Object.entries(d?.ok ?? {})) {
+        if (!s.chemin) { if (now[cible] && (now[cible].t || 0) < s.t) { setNow(cible, null); changed = true; } continue; }
+        const it = (cat?.items ?? []).find((x) => x.type === "serie" ? x.eps.some((e) => e.chemin === s.chemin) : x.chemin === s.chemin);
+        if (!it) continue;
+        if (it.type === "serie") changed = markWatched(it.dir, s.chemin, s.t) || changed;
+        if ((now[cible]?.t || 0) <= s.t && now[cible]?.chemin !== s.chemin) { setNow(cible, { k: it.type === "serie" ? "s:" + it.dir : "f:" + it.chemin, chemin: s.chemin, titre: it.titre, t: s.t }); changed = true; }
+      }
+      if (changed) render();
+    }
     render();
+    setTimeout(syncEtat, (opts.delay ?? 0) + 1500);
+    setInterval(syncEtat, 60e3);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) syncEtat(); });
     setTimeout(() => refresh(false), opts.delay ?? 0);
     setInterval(() => refresh(false), 3600e3);
     return { refresh: () => refresh(true), render };

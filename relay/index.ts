@@ -858,6 +858,23 @@ Deno.serve(async (req) => {
       return json({ ok: { fichiers: out, dossiers: dirs, tronque: seen > 4000 } });
     } catch (e) { return json({ error: (e as Error).message }, 502); }
   }
+  if (body.action === "etat") { // ce qui passe sur les PC et la télé (signalé par alfred-pc et le relais du salon) : pour la reprise des séries
+    const topic = String(body.topic || Deno.env.get("PC_TOPIC") || "");
+    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic)) return json({ error: "PC non relié" }, 400);
+    const r = await fetch(`https://ntfy.sh/${topic}-etat/json?poll=1&since=12h`).catch(() => null);
+    if (!r?.ok) return json({ error: "ntfy " + (r?.status ?? "réseau") }, 502);
+    const out: Record<string, unknown> = {};
+    for (const line of (await r.text()).split("\n")) {
+      try {
+        const e = JSON.parse(line); if (e.event !== "message") continue;
+        const m = JSON.parse(e.message);
+        if (!/^(fixe|portable|salon)$/.test(m.cible)) continue;
+        const chemin = typeof m.chemin === "string" && /^(Film|Film Luka)\//.test(m.chemin) && m.chemin.length < 600 ? m.chemin : null;
+        out[m.cible] = { chemin, t: Number(e.time) * 1000 };
+      } catch { /* ligne illisible */ }
+    }
+    return json({ ok: out });
+  }
   if (body.action === "pc") { // commandes vers les ordinateurs (canal ntfy secret, écouté par alfred-pc sur chaque ordi)
     // canal des PC : envoyé par le tableau de bord, sinon celui du secret PC_TOPIC (pour l'appli « Nos films » des téléphones)
     const topic = String(body.topic || Deno.env.get("PC_TOPIC") || ""), cible = String(body.cible ?? ""), cmd = String(body.cmd ?? "");
@@ -885,6 +902,10 @@ Deno.serve(async (req) => {
       const chemin = String(body.chemin ?? "");
       if (!/^(Film|Film Luka)\/[^\x00-\x1f]+\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg)$/i.test(chemin) || chemin.includes("..")) return json({ error: "fichier refusé" }, 400);
       msg = { ...msg, chemin, title: String(body.title ?? "").slice(0, 120) };
+      // épisodes suivants, enchaînés tout seuls par le PC ou la télé (mêmes règles que le premier fichier)
+      const suite = (Array.isArray(body.suite) ? body.suite : []).slice(0, 12).map(String)
+        .filter((c: string) => /^(Film|Film Luka)\/[^\x00-\x1f]+\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg)$/i.test(c) && !c.includes(".."));
+      if (suite.length) msg.suite = suite;
     }
     if (cmd === "video") {
       const v = (await ytSearch(String(body.q ?? "").slice(0, 200)))[0];

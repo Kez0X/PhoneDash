@@ -103,10 +103,12 @@ def mount_share():
     return MOUNT.is_dir()
 
 
-def play_file(chemin):
+def play_file(chemin, suite=None):
     if not isinstance(chemin, str) or ".." in chemin or not FILE_RE.match(chemin):
         log(f"fichier refusé : {chemin!r}")
         return
+    # épisodes suivants (enchaînés tout seuls) : mêmes règles que le premier fichier
+    suite = [c for c in (suite if isinstance(suite, list) else [])[:12] if isinstance(c, str) and ".." not in c and FILE_RE.match(c)]
     if not mount_share():
         log("partage de la Freebox injoignable")
         return
@@ -121,10 +123,10 @@ def play_file(chemin):
     # L'adresse contient l'identifiant : elle passe par une liste de lecture privée (600), jamais en argument visible.
     cfg = HOME / ".config/phonedash"
     q = lambda x: urllib.parse.quote(x, safe="")
-    url = (f"smb://{q((cfg / 'smb_user').read_text().strip())}:{q((cfg / 'smb_pass').read_text().strip())}"
-           f"@192.168.1.254/DD%20Alexandrine/{urllib.parse.quote(chemin)}")
+    base = (f"smb://{q((cfg / 'smb_user').read_text().strip())}:{q((cfg / 'smb_pass').read_text().strip())}"
+            f"@192.168.1.254/DD%20Alexandrine/")
     pl = pathlib.Path(f"/run/user/{os.getuid()}/alfred-play.m3u")
-    pl.touch(mode=0o600); pl.chmod(0o600); pl.write_text(url + "\n")
+    pl.touch(mode=0o600); pl.chmod(0o600); pl.write_text("".join(base + urllib.parse.quote(c) + "\n" for c in [chemin, *suite]))
     errlog = open(HOME / ".cache/alfred-mpv.log", "w")  # dernière lecture : pour comprendre un échec
     p = subprocess.Popen(["mpv", "--fs", "--force-window=yes", "--title=Alfred", f"--input-ipc-server={MPV_SOCK}", "--load-unsafe-playlists", "--save-position-on-quit", "--no-write-filename-in-watch-later-config", f"--playlist={pl}"],
                          stdout=errlog, stderr=errlog, start_new_session=True)
@@ -140,6 +142,45 @@ def mpv_send(*command):
         return True
     except OSError:
         return False
+
+
+def mpv_get(prop):
+    try:
+        with socket.socket(socket.AF_UNIX) as c:
+            c.settimeout(2)
+            c.connect(MPV_SOCK)
+            c.sendall(json.dumps({"command": ["get_property", prop]}).encode() + b"\n")
+            buf = b""
+            while b"\n" not in buf:
+                chunk = c.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+            for line in buf.split(b"\n"):
+                r = json.loads(line or b"{}")
+                if "error" in r and "event" not in r:
+                    return r.get("data")
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def report_loop():
+    """Signale l'épisode en cours (chemin relatif seulement, jamais l'adresse avec l'identifiant) sur le canal « -etat » :
+    l'appli Nos films s'en sert pour la reprise partagée quand les épisodes s'enchaînent tout seuls."""
+    last = None
+    while True:
+        time.sleep(15)
+        path = mpv_get("path")
+        chemin = None
+        if isinstance(path, str) and "/DD%20Alexandrine/" in path:
+            chemin = urllib.parse.unquote(path.split("/DD%20Alexandrine/", 1)[1])
+        if chemin != last:
+            last = chemin
+            try:
+                urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{TOPIC}-etat", data=json.dumps({"cible": ME, "chemin": chemin, "t": int(time.time())}).encode(), method="POST"), timeout=15)
+            except OSError as ex:
+                log(f"état non envoyé : {ex}")
 
 
 def mpv_pause():
@@ -212,6 +253,7 @@ ACTIONS = {
 def main():
     since, seen = "90s", set()
     log(f"démarrage ({ME})")
+    threading.Thread(target=report_loop, daemon=True).start()
     while True:
         try:
             with urllib.request.urlopen(f"https://ntfy.sh/{TOPIC}/json?since={since}", timeout=120) as r:
@@ -241,7 +283,7 @@ def main():
                     elif m.get("cmd") == "ouvrir":
                         open_stream(m.get("url"))
                     elif m.get("cmd") == "lire":
-                        play_file(m.get("chemin"))
+                        play_file(m.get("chemin"), m.get("suite"))
                     elif m.get("cmd") == "regler_volume":
                         set_volume(m.get("niveau"))
                     elif m.get("cmd") in ACTIONS:
