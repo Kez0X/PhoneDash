@@ -9,6 +9,8 @@ Identifiants du partage Windows de la Freebox : ~/.config/phonedash/smb_user et 
 Rien d'autre n'est exécuté : les messages inconnus sont ignorés.
 Code du canal : ~/.config/phonedash/pc_code. Lancé par le service systemd utilisateur alfred-pc.
 """
+import threading
+import urllib.parse
 import hashlib
 import hmac
 import json
@@ -33,7 +35,13 @@ PROFILE_RE = f"user-data-dir={PROFILE}"
 # Supabase PC_SIGN_KEY). Si le fichier existe, toute commande non signée, trop vieille (> 90 s) ou rejouée est refusée.
 SIGN_FILE = HOME / ".config/phonedash/pc_sign"
 SIGN_KEY = SIGN_FILE.read_text().strip().encode() if SIGN_FILE.exists() else b""
-SEEN_NONCES = {}
+# Jetons déjà vus, gardés sur disque : au redémarrage, l'agent relit les messages des 90 dernières secondes
+# et rejouait sinon la dernière commande (vu le 23/12 : un film relancé deux fois).
+NONCE_FILE = HOME / ".cache/alfred-pc-nonces.json"
+try:
+    SEEN_NONCES = {k: float(v) for k, v in json.loads(NONCE_FILE.read_text()).items()}
+except (OSError, ValueError, AttributeError):
+    SEEN_NONCES = {}
 
 
 def signed_ok(m):
@@ -52,6 +60,10 @@ def signed_ok(m):
     for n, t in list(SEEN_NONCES.items()):
         if now - t > 300:
             del SEEN_NONCES[n]
+    try:
+        NONCE_FILE.write_text(json.dumps(SEEN_NONCES)); NONCE_FILE.chmod(0o600)
+    except OSError:
+        pass
     return True
 
 
@@ -104,8 +116,19 @@ def play_file(chemin):
         return
     close_video()
     time.sleep(0.4)
-    subprocess.Popen(["mpv", "--fs", "--force-window=yes", "--title=Alfred", f"--input-ipc-server={MPV_SOCK}", "--", str(f)],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    # Lecture directe en SMB (libsmbclient) : à travers le dossier monté par gvfs, mpv s'arrêtait au bout de
+    # quelques centaines de Ko (« partial file », erreurs d'entrée/sortie dès qu'il saute dans le fichier).
+    # L'adresse contient l'identifiant : elle passe par une liste de lecture privée (600), jamais en argument visible.
+    cfg = HOME / ".config/phonedash"
+    q = lambda x: urllib.parse.quote(x, safe="")
+    url = (f"smb://{q((cfg / 'smb_user').read_text().strip())}:{q((cfg / 'smb_pass').read_text().strip())}"
+           f"@192.168.1.254/DD%20Alexandrine/{urllib.parse.quote(chemin)}")
+    pl = pathlib.Path(f"/run/user/{os.getuid()}/alfred-play.m3u")
+    pl.touch(mode=0o600); pl.chmod(0o600); pl.write_text(url + "\n")
+    errlog = open(HOME / ".cache/alfred-mpv.log", "w")  # dernière lecture : pour comprendre un échec
+    p = subprocess.Popen(["mpv", "--fs", "--force-window=yes", "--title=Alfred", f"--input-ipc-server={MPV_SOCK}", "--load-unsafe-playlists", f"--playlist={pl}"],
+                         stdout=errlog, stderr=errlog, start_new_session=True)
+    threading.Thread(target=lambda: log(f"mpv terminé (code {p.wait()})"), daemon=True).start()
 
 
 def mpv_pause():

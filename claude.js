@@ -263,8 +263,13 @@
         let d = await ask();
         if (d.error && /demand|overload|UNAVAILABLE|503|timed out/i.test(d.error) && open) { await new Promise((ok) => setTimeout(ok, 1500)); d = await ask(); }
         timing("réponse rapide reçue (son → Gemini)");
-        if (!d.error && typeof d.ok?.heard === "string") { q = clean(d.ok.heard) || (d.ok.local || d.ok.confirm || d.ok.page ? hint : ""); fastD = d; }
-        else (window.__fastErr ??= []).push(new Date().toLocaleTimeString() + " " + (d.error || "pas de transcription"));
+        const FL = (window.__fastLog ??= []); FL.push(`${new Date().toLocaleTimeString()} vosk « ${hint} » → entendu « ${d.ok?.heard ?? (d.ok?.heardMissing ? "(ligne absente)" : "?")} » → ${(d.error || d.ok?.text || JSON.stringify(d.ok?.local || "")).slice(0, 120)}`); if (FL.length > 40) FL.shift();
+        const heard = clean(d.ok?.heard);
+        // On n'utilise la réponse rapide que si Gemini a bien transcrit. Transcription vide alors que le téléphone a
+        // entendu des mots (ou que Gemini répond quand même) : on ne jette pas la phrase, on repasse par l'ancien chemin.
+        if (!d.error && heard) { q = heard; fastD = d; }
+        else if (!d.error && typeof d.ok?.heard === "string" && !hint && !d.ok.local && !d.ok.confirm && !d.ok.page) { q = ""; fastD = d; } // vraiment rien dit
+        else (window.__fastErr ??= []).push(new Date().toLocaleTimeString() + " " + (d.error || "transcription vide → ancien chemin"));
       } catch (e) { (window.__fastErr ??= []).push(new Date().toLocaleTimeString() + " " + e.message); }
     }
     if (!fastD) try { // ancien chemin (ou secours) : transcription, puis réponse
