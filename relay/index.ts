@@ -652,14 +652,15 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
   const errs: string[] = [];
   const contents: any[] = [...history, { role: "user", parts: audio ? [
     { inlineData: { mimeType: "audio/wav", data: audio } },
-    { text: `Ci-dessus : ce que la personne vient de te dire, à voix haute (le téléphone a cru entendre : « ${question || "?"} », souvent approximatif). Commence TOUJOURS ta réponse par une ligne « ENTENDU: » suivie de ses paroles exactes, mot pour mot, en français (orthographe des noms propres seulement s'ils sont clairement prononcés : Alfred, Oullins, TCL, FIP, Freebox, PrepMyMeal ; rien après « ENTENDU: » s'il n'y a pas de parole compréhensible), puis, à la ligne, ta réponse (ou l'appel d'outil).` },
+    { text: `Ci-dessus : ce que la personne vient de te dire, à voix haute. Écoute bien le son. Commence TOUJOURS ta réponse par une ligne « ENTENDU: » suivie de ses paroles exactes, mot pour mot, en français (orthographe des noms propres seulement s'ils sont clairement prononcés : Alfred, Oullins, TCL, FIP, Freebox, PrepMyMeal ; rien après « ENTENDU: » s'il n'y a pas de parole compréhensible), puis, à la ligne, ta réponse (ou l'appel d'outil).` },
   ] : [{ text: question }] }];
   let searches = 0, noTools = false, forced = false;
   // Un ordre clair pour le téléphone (volume, radio, minuteur, alarme) : Gemini doit passer par l'outil,
   // sinon il lui arrive de répondre « c'est fait » sans rien faire.
-  const phoneOrder = /\b(mets|met|remets|monte|baisse|r[eè]gle|coupe|arr[eê]te|[ée]teins|lance|augmente|diminue|enl[eè]ve|retire|annule|programme|change)\b/i.test(question)
+  const isOrder = (question: string) => /\b(mets|met|remets|monte|baisse|r[eè]gle|coupe|arr[eê]te|[ée]teins|lance|augmente|diminue|enl[eè]ve|retire|annule|programme|change)\b/i.test(question)
     && /\b(volume|son|musique|radio|fip|jazz|paradise|minuteur|timer|alarme|r[ée]veil|rappel|sonne|fort|vid[ée]o|pc|ordi|ordinateur|[ée]cran|pause|film)\b/i.test(question)
     && !/\?\s*$/.test(question.replace(/s'il te pla[iî]t\s*\??$/i, "").trim()) || /\b(tu peux|peux-tu|pourrais-tu)\b.*\b(volume|son|musique|radio|minuteur|alarme|vid[ée]o|pc|ordi|ordinateur)\b/i.test(question);
+  let phoneOrder = isOrder(question);
   for (const { model, think } of tries) {
     for (let step = 0; step < 3; step++) {
       const t0 = Date.now();
@@ -707,6 +708,10 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
         return R({ text: call.name === "move_event" ? "Je ne peux déplacer que les rendez-vous de ton agenda principal, et je n'ai pas trouvé celui-là dedans. Tu peux préciser ?" : call.name === "complete_task" ? "Je ne trouve pas cette tâche dans ta liste, tu peux préciser ?" : "Je n'ai pas bien compris ce que tu veux modifier, tu peux préciser ?", model });
       }
       const text = parts.map((p: any) => p.text ?? "").join("").trim();
+      if (heard) phoneOrder = isOrder(heard) || phoneOrder;
+      // Gemini a parfois ÉCRIT l'appel d'outil dans sa phrase (« <bun>{"cible": "portable", "titre": … ») au lieu de l'appeler
+      const fakeCall = /[{<]\s*"?(type|cible|titre|chemin|recherche|lien)"?\s*:|<\/?[a-z_]{2,20}>|action_telephone|film_disque/i.test(text);
+      if (fakeCall && !forced && !noTools) { console.log("faux appel d'outil, on impose l'outil :", text.slice(0, 120)); forced = true; step--; continue; }
       if (phoneOrder && !forced && !noTools) { forced = true; step--; continue; } // ordre sans action : on redemande en imposant l'outil
       return R({ text: text || "Désolé, je n'ai pas de réponse.", model, think, ...(films.length ? { films } : {}) });
     }
