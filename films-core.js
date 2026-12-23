@@ -265,7 +265,7 @@
       const r = web[norm(query)];
       if (!r) return `<p class="muted">Recherche…</p>`;
       if (r.error) return `<p class="muted">Recherche impossible pour l'instant.</p>`;
-      const L = r.list.map((f) => ({ ...f, offres: [...f.gratuit.map((o) => ({ ...o, g: 1 })), ...f.abonnement.filter((o) => own().some((n) => o.nom.toLowerCase().startsWith(n)))] })).filter((f) => f.offres.length);
+      const L = r.list.map((f) => ({ ...f, offres: [...f.gratuit.map((o) => ({ ...o, g: 1 })), ...own().map((n) => f.abonnement.find((o) => o.nom.toLowerCase().startsWith(n))).filter(Boolean).map((o) => ({ ...o, nom: o.nom.replace(/ (Standard|Basic|Premium).*$/i, "") }))] })) /* un seul bouton par abonnement (« Netflix », pas « Netflix Standard with Ads ») */.filter((f) => f.offres.length);
       if (!L.length) return `<p class="muted">Pas disponible sur nos plateformes.</p>`;
       return L.map((f, i) => `<div class="nf-wcard">${f.affiche ? `<img src="${esc(f.affiche)}" alt="">` : `<div class="nf-wnone"></div>`}
         <div><b>${esc(f.titre)}</b><small>${esc(f.type)}${f.annee ? " · " + f.annee : ""}</small>
