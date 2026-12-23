@@ -6,7 +6,6 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // Plateformes gratuites (avec pub ou compte gratuit)
   const FREE = [
-    { nom: "Arte", url: "https://www.arte.tv/fr/videos/cinema/", note: "films, documentaires" },
     { nom: "france.tv", url: "https://www.france.tv/films/", note: "films, séries" },
     { nom: "TF1+", url: "https://www.tf1.fr/", note: "films, séries, compte gratuit" },
     { nom: "M6+", url: "https://www.m6.fr/", note: "films, séries, compte gratuit" },

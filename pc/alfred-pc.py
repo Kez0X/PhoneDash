@@ -199,7 +199,7 @@ def video(vid):
 
 
 # Plateformes autorisées pour « ouvrir » (même liste que le relais) : aucun autre lien n'est ouvert.
-STREAM_HOSTS = re.compile(r"^https://([\w-]+\.)*(tf1\.fr|tf1plus\.fr|m6\.fr|m6plus\.fr|6play\.fr|france\.tv|arte\.tv|pluto\.tv|rakuten\.tv|crunchyroll\.com|animationdigitalnetwork\.com|adn\.fr|youtube\.com|netflix\.com|primevideo\.com|amazon\.fr|disneyplus\.com|canalplus\.com|max\.com|paramountplus\.com|apple\.com|molotov\.tv|filmo\.fr|lacinetek\.com|mubi\.com|justwatch\.com)(/|$)")
+STREAM_HOSTS = re.compile(r"^https://([\w-]+\.)*(tf1\.fr|tf1plus\.fr|m6\.fr|m6plus\.fr|6play\.fr|france\.tv|netflix\.com|youtube\.com)(/|$)")
 
 
 def open_stream(url):

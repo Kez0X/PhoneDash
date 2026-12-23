@@ -5,7 +5,8 @@
 SIGNÉES par le relais Supabase (même clé que les PC : HMAC-SHA256, ±90 s, jeton à usage unique).
 Il pilote la Fire TV du salon par ADB sur le Wi-Fi de la maison :
   lire   → VLC ouvre le fichier du disque de la Freebox (partage Windows, lecture seule)
-  pause / lecture / avancer / reculer (10 s) / fermer / plus_fort / moins_fort / couper_son / remettre_son → touches de la télécommande
+  pause / lecture / avancer / reculer (10 s) / fermer
+  appli (netflix, francetv, m6, tf1) / ouvrir (lien d'un film sur l'une de ces plateformes) / plus_fort / moins_fort / couper_son / remettre_son → touches de la télécommande
 
 Fichiers privés (dans le dossier de Termux, 600) : ~/.phonedash/{topic, sign, smb_user, smb_pass, tv}
 """
@@ -137,6 +138,40 @@ def play(chemin, suite=None):
     report(chemin)
 
 
+# applis de streaming de la télé (trouvées sur la Fire TV au premier usage : le nom exact du paquet varie)
+APPS = {"netflix": r"netflix", "francetv": r"francetv|pluzz", "m6": r"m6|6play", "tf1": r"tf1"}
+URL_APP = [(r"netflix\.com", "netflix"), (r"france\.tv", "francetv"), (r"m6\.fr|m6plus\.fr|6play\.fr", "m6"), (r"tf1\.fr|tf1plus\.fr", "tf1")]
+STREAM_URL = re.compile(r"^https://([\w-]+\.)*(netflix\.com|france\.tv|m6\.fr|m6plus\.fr|6play\.fr|tf1\.fr|tf1plus\.fr)(/[^\s'\"]*)?$")
+PKG = {}
+
+
+def app_pkg(nom):
+    if nom not in PKG:
+        pkgs = [l.split(":", 1)[1].strip() for l in (adb("shell", "pm", "list", "packages").stdout or "").splitlines() if ":" in l]
+        hit = [p for p in pkgs if re.search(APPS[nom], p, re.I) and "amazon" not in p]
+        if hit:
+            PKG[nom] = sorted(hit, key=len)[0]
+    return PKG.get(nom)
+
+
+def open_app(nom, url=None):
+    pkg = app_pkg(nom)
+    if not pkg:
+        log(f"appli {nom} introuvable sur la télé")
+        return
+    adb("shell", "input", "keyevent", "224")
+    adb("shell", "am", "force-stop", "org.videolan.vlc")  # un film du disque en cours : on le ferme
+    NOW["liste"], NOW["chemin"] = [], None
+    if url:  # lien direct vers le film (Netflix le comprend ; sinon l'appli s'ouvre sur son accueil)
+        r = adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"'{url}'", "-p", pkg)
+        if r.returncode == 0 and "Error" not in (r.stdout + r.stderr):
+            return
+    for cat in ("android.intent.category.LEANBACK_LAUNCHER", "android.intent.category.LAUNCHER"):
+        r = adb("shell", "monkey", "-p", pkg, "-c", cat, "1")
+        if "No activities found" not in (r.stdout + r.stderr):
+            return
+
+
 def report(chemin):
     try:
         urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{TOPIC}-etat", data=json.dumps({"cible": "salon", "chemin": chemin, "t": int(time.time())}).encode(), method="POST"), timeout=15)
@@ -200,6 +235,12 @@ def main():
                         report(None)
                         adb("shell", "am", "force-stop", "org.videolan.vlc")
                         adb("shell", "input", "keyevent", "3")
+                    elif cmd == "appli" and m.get("nom") in APPS:
+                        open_app(m["nom"])
+                    elif cmd == "ouvrir" and isinstance(m.get("url"), str) and STREAM_URL.match(m["url"]):
+                        nom = next((n for rx, n in URL_APP if re.search(rx, m["url"])), None)
+                        if nom:
+                            open_app(nom, m["url"])
                     elif cmd in KEYS:
                         adb("shell", "input", "keyevent", KEYS[cmd])
         except Exception as ex:  # coupure réseau, veille… on se reconnecte

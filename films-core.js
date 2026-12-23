@@ -219,10 +219,18 @@
     const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible, cmd, mac: pc.mac }).catch((e) => ({ error: e.message }));
     return d.error ? `Je n'ai pas réussi à joindre ${pc.nom}.` : "";
   }
-  // une offre d'une plateforme (Arte, france.tv, TF1+, M6+, Netflix) : sur le PC en plein écran, ou ici dans l'appli/le site
+  // une offre d'une plateforme (france.tv, TF1+, M6+, Netflix) : sur le PC en plein écran, dans l'appli de la télé, ou ici
+  const TV_APPS = [["netflix", "Netflix"], ["francetv", "france.tv"], ["m6", "M6+"], ["tf1", "TF1+"]];
+  async function tvApp(nom) {
+    const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible: "salon", cmd: "appli", nom }).catch((e) => ({ error: e.message }));
+    return d.error ? "Je n'ai pas réussi à joindre la télé du salon." : `J'ouvre ${TV_APPS.find((a) => a[0] === nom)?.[1] ?? nom} sur la télé.`;
+  }
   async function openOffer(cible, lien, titre) {
     if (cible === "ici") { window.open(lien, "_blank", "noopener"); return `J'ouvre « ${titre} »…`; }
-    if (cible === "salon") return "La télé du salon n'est pas encore reliée.";
+    if (cible === "salon") {
+      const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible: "salon", cmd: "ouvrir", url: lien, title: titre }).catch((e) => ({ error: e.message }));
+      return d.error ? (/lien refus/.test(d.error) ? "Cette plateforme-là ne s'ouvre pas sur la télé." : "Je n'ai pas réussi à joindre la télé du salon.") : `J'ouvre « ${titre} » sur la télé (si l'appli n'arrive pas sur le film, cherche-le avec la télécommande).`;
+    }
     if (cible === "fixe") return "Le PC fixe n'est pas encore relié.";
     if (window.alfredPc) return window.alfredPc({ type: "film_ordi", lien, titre, cible });
     const pc = PCS[cible] ?? PCS.portable;
@@ -340,7 +348,7 @@
       if (nq) {
         const L = items.filter((i) => norm(i.titre).includes(nq) || norm(i.coll).includes(nq) || (i.type === "serie" && i.eps.some((e) => norm(e.nom).includes(nq))));
         html = `<section class="nf-sec"><h2>Sur notre disque <small>${L.length || ""}</small></h2>${L.length ? `<div class="nf-grid">${L.map((x) => tile(x)).join("")}</div>` : `<p class="nf-empty">Rien de ce nom sur le disque.</p>`}</section>`
-          + (nq.length >= 3 ? `<section class="nf-sec"><h2>Sur nos plateformes <small>Arte, france.tv, TF1+, M6+, Netflix</small></h2><div class="nf-web">${webHtml(q)}</div></section>` : "");
+          + (nq.length >= 3 ? `<section class="nf-sec"><h2>Sur nos plateformes <small>france.tv, TF1+, M6+, Netflix</small></h2><div class="nf-web">${webHtml(q)}</div></section>` : "");
       } else if (catF !== "Tout") {
         const c = org.find((x) => x.titre === catF);
         html = `<button class="nf-backcat" data-cat="Tout">${ic("left", "sm")}Accueil</button><h2 class="nf-cattitle">${esc(catF)}</h2>`
@@ -368,6 +376,7 @@
             </div>
           </section>`;
         }
+        if (device === "salon") html += `<section class="nf-sec"><h2>Nos plateformes sur la télé</h2><div class="nf-tvapps">${TV_APPS.map(([k, n]) => `<button data-tvapp="${k}" class="app-${k}">${esc(n)}</button>`).join("")}</div></section>`;
         if (enCours.length > 1) html += `<section class="nf-sec"><h2>Continuer</h2><div class="nf-row">${enCours.slice(1).map((x) => tile(x)).join("")}</div></section>`;
         const recents = items.filter((i) => i.modif).sort((a, b) => b.modif - a.modif).slice(0, 15);
         if (recents.length >= 3) html += `<section class="nf-sec"><h2>Ajoutés récemment</h2><div class="nf-row">${recents.map((x) => tile(x)).join("")}</div></section>`;
@@ -437,7 +446,8 @@
       const p = sheet(`<div class="nf-stitle"><h2>${ic(device, "sm")} ${esc(dev().nom)}</h2><button class="nf-x" data-close aria-label="Fermer">${ic("close")}</button></div>
         <div class="nf-rnow">${n ? `<div class="nf-poster sm">${img(n.titre)}</div><div><b>${esc(n.titre)}</b><small>${ep ? `${esc(epName(ep.nom))} · ${i + 1}/${it.eps.length}` : "En lecture"}</small></div>` : `<p class="nf-empty">Rien de lancé depuis l'appli : la télécommande marche quand même.</p>`}</div>
         <div class="nf-rmain">${b("prev", "prev", "Précédent")}${b("reculer", "back10", "−10 s")}${b("pause", "playpause", "Pause", "big")}${b("avancer", "fwd10", "+10 s")}${b("next", "next", "Suivant")}</div>
-        <div class="nf-rvol">${b("moins_fort", "voldown", "Moins fort")}${b("couper_son", "mute", "Muet")}${b("plus_fort", "volup", "Plus fort")}</div>
+        ${device === "salon" ? `<span class="nf-lbl nf-pad">Applis de la télé</span><div class="nf-tvapps">${TV_APPS.map(([k, n]) => `<button data-tvapp="${k}" class="app-${k}">${esc(n)}</button>`).join("")}</div>`
+          : `<div class="nf-rvol">${b("moins_fort", "voldown", "Moins fort")}${b("couper_son", "mute", "Muet")}${b("plus_fort", "volup", "Plus fort")}</div>`}
         <button class="nf-btn danger wide" data-rc="fermer">${ic("stop")}Arrêter la lecture</button>`);
       p.dataset.kind = "remote";
     }
@@ -486,6 +496,8 @@
     root.addEventListener("click", async (e) => {
       const T = (s) => e.target.closest(s);
       const rc = T("[data-rc]"), of = T("[data-offer]"), pl = T("[data-play]"), dv = T("[data-dev]"), op = T("[data-open]"), c = T("[data-cat]"), sn = T("[data-season]"), k = T("[data-k]");
+      const ta = T("[data-tvapp]");
+      if (ta) { ta.classList.add("busy"); toast(await tvApp(ta.dataset.tvapp)); setNow("salon", null); closeSheet(); renderMini(); return; }
       if (rc) { rc.classList.add("hit"); setTimeout(() => rc.classList.remove("hit"), 220); return onRemote(rc.dataset.rc); }
       if (of) return toast(await openOffer(device, of.dataset.offer, of.dataset.otitre));
       if (T("[data-close]") || e.target.classList.contains("nf-panel")) return closeSheet();

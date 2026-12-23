@@ -479,7 +479,8 @@ const b64 = (u8: Uint8Array) => { let s = ""; for (let i = 0; i < u8.length; i +
 
 // ---------- Cinéma : où regarder un film, une série, un animé (catalogues FR, via JustWatch) ----------
 // Plateformes que les ordinateurs ont le droit d'ouvrir (services légaux) : le lien doit venir de l'une d'elles.
-const STREAM_HOSTS = /^https:\/\/([\w-]+\.)*(tf1\.fr|tf1plus\.fr|m6\.fr|m6plus\.fr|6play\.fr|france\.tv|arte\.tv|pluto\.tv|rakuten\.tv|crunchyroll\.com|animationdigitalnetwork\.com|adn\.fr|youtube\.com|netflix\.com|primevideo\.com|amazon\.fr|disneyplus\.com|canalplus\.com|max\.com|paramountplus\.com|apple\.com|molotov\.tv|filmo\.fr|lacinetek\.com|mubi\.com|justwatch\.com)(\/|$)/;
+// plateformes utilisées par le foyer (Luka, 23/12) : france.tv, Netflix, M6+, TF1+ (+ YouTube pour Alfred)
+const STREAM_HOSTS = /^https:\/\/([\w-]+\.)*(tf1\.fr|tf1plus\.fr|m6\.fr|m6plus\.fr|6play\.fr|france\.tv|netflix\.com|youtube\.com)(\/|$)/;
 async function cine(q: string) {
   const query = `query S($q:String!,$c:Country!,$l:Language!){popularTitles(country:$c,first:5,filter:{searchQuery:$q}){edges{node{objectType content(country:$c,language:$l){title originalReleaseYear posterUrl fullPath shortDescription} offers(country:$c,platform:WEB){monetizationType standardWebURL package{clearName}}}}}}`;
   const d = await fetch("https://apis.justwatch.com/graphql", {
@@ -506,8 +507,8 @@ async function cine(q: string) {
     };
   });
 }
-// Plateformes gratuites retenues par Luka (23/12) : Arte, france.tv, TF1+, M6+ (+ Netflix, notre abonnement).
-const FREE_OK = /arte|france\s*\.?\s*tv|tf1|m6|6play/i;
+// Plateformes gratuites retenues par Luka (23/12) : france.tv, TF1+, M6+ (+ Netflix, notre abonnement).
+const FREE_OK = /france\s*\.?\s*tv|tf1|m6|6play/i;
 // Seulement ce que le foyer peut regarder : les offres gratuites + les abonnements qu'on a (liste envoyée par le téléphone).
 const cineText = (L: any[], owned: string[]) => {
   const mine = (o: any) => owned.some((n) => o.nom.toLowerCase().startsWith(n.toLowerCase()));
@@ -879,7 +880,7 @@ Deno.serve(async (req) => {
     // canal des PC : envoyé par le tableau de bord, sinon celui du secret PC_TOPIC (pour l'appli « Nos films » des téléphones)
     const topic = String(body.topic || Deno.env.get("PC_TOPIC") || ""), cible = String(body.cible ?? ""), cmd = String(body.cmd ?? "");
     if (!topic) return json({ error: "PC non relié" }, 400);
-    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable|salon)$/.test(cible) || (cible === "salon" && !/^(lire|pause|lecture|avancer|reculer|plus_fort|moins_fort|couper_son|remettre_son|fermer)$/.test(cmd)) || !/^(video|ouvrir|lire|pause|lecture|avancer|reculer|plus_fort|moins_fort|couper_son|remettre_son|regler_volume|fermer|allumer)$/.test(cmd))
+    if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic) || !/^(fixe|portable|salon)$/.test(cible) || (cible === "salon" && !/^(lire|pause|lecture|avancer|reculer|plus_fort|moins_fort|couper_son|remettre_son|fermer|ouvrir|appli)$/.test(cmd)) || !/^(video|ouvrir|appli|lire|pause|lecture|avancer|reculer|plus_fort|moins_fort|couper_son|remettre_son|regler_volume|fermer|allumer)$/.test(cmd))
       return json({ error: "commande invalide" }, 400);
     const mac = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(String(body.mac ?? "")) ? String(body.mac).toLowerCase() : "";
     let online: boolean | null = null, wol = false;
@@ -892,9 +893,10 @@ Deno.serve(async (req) => {
     }
     if (cmd === "allumer") return json({ ok: { online, wol } });
     let msg: Record<string, unknown> = { cible, cmd };
+    if (cmd === "appli") { if (cible !== "salon" || !/^(netflix|francetv|m6|tf1)$/.test(String(body.nom))) return json({ error: "commande invalide" }, 400); msg.nom = String(body.nom); }
     if (cmd === "regler_volume") msg.niveau = Math.max(0, Math.min(100, Math.round(Number(body.niveau) || 50)));
     if (cmd === "ouvrir") {
-      const url = String(body.url ?? "");
+      const url = String(body.url ?? "").replace(/^http:\/\//i, "https://"); // JustWatch donne parfois des liens en http
       if (!STREAM_HOSTS.test(url)) return json({ error: "lien refusé" }, 400);
       msg = { ...msg, url, title: String(body.title ?? "").slice(0, 120) };
     }
