@@ -463,15 +463,18 @@
     const topic = localStorage.getItem("pc-topic");
     if (!topic) return "Les ordinateurs ne sont pas encore reliés à moi.";
     const cible = a.cible === "fixe" ? "fixe" : a.cible === "salon" ? "salon" : "portable", pc = PCS[cible] ?? { nom: "la télé du salon", mac: "" }, Nom = pc.nom[0].toUpperCase() + pc.nom.slice(1);
-    const cmd = a.type === "video_ordi" ? "video" : a.type === "film_ordi" ? "ouvrir" : a.type === "film_disque" ? "lire" : a.commande || "";
+    const cmd = a.type === "video_ordi" ? "video" : a.type === "film_ordi" ? "ouvrir" : a.type === "film_disque" ? "lire" : a.type === "appli_tele" ? "appli" : a.commande || "";
+    if (cible === "salon" && /^(plus_fort|moins_fort|couper_son|remettre_son|regler_volume)$/.test(cmd)) return "Le son de la télé se règle avec la télécommande, je ne peux pas le changer.";
+    if (cible === "salon" && cmd === "video") return "Je ne sais pas encore mettre YouTube sur la télé, seulement nos films et nos plateformes.";
     if (cmd === "ouvrir" && !a.lien) return "Je n'ai pas le lien du film. Redis-moi lequel tu veux regarder ?";
-    const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac, url: a.lien, chemin: a.chemin, suite: Array.isArray(a.suite) ? a.suite : [], title: a.titre || "" }).catch((e) => ({ error: e.message }));
+    const d = await post({ action: "pc", topic, cible, cmd, q: a.recherche || "", niveau: a.niveau, mac: pc.mac, url: a.lien, nom: a.appli, chemin: a.chemin, suite: Array.isArray(a.suite) ? a.suite : [], title: a.titre || "" }).catch((e) => ({ error: e.message }));
     if (d.error) return /aucune vid/.test(d.error) ? "Je n'ai trouvé aucune vidéo pour ça." : /lien refus/.test(d.error) ? "Ce site-là, je ne peux pas l'ouvrir sur l'ordinateur." : `Je n'ai pas réussi à joindre ${pc.nom}.`;
     const o = d.ok;
     if (cmd === "video" && o.online === false && cible === "portable") return `${Nom} n'est pas connecté au Wi-Fi de la maison, je ne peux rien y mettre.`;
     if (cmd === "video") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller : « ${o.title} » partira s'il se réveille dans la minute.` : `Je mets « ${o.title} » sur ${pc.nom}.`;
     if (cmd === "lire") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller, « ${a.titre} » se lancera s'il se réveille dans la minute.` : `Je lance « ${a.titre} » sur ${pc.nom}.`;
     if (cmd === "ouvrir") return o.online === false ? `${Nom} a l'air éteint ou en veille. J'essaie de le réveiller, le film s'ouvrira s'il se réveille dans la minute.` : `C'est parti sur ${pc.nom}.`;
+    if (cmd === "appli") return `J'ouvre ${{ netflix: "Netflix", francetv: "france.tv", m6: "M6+", tf1: "TF1+" }[a.appli] ?? "l'appli"} sur la télé.`;
     if (cmd === "allumer") return o.online ? `${Nom} est déjà allumé.` : o.wol ? `J'ai envoyé le signal de réveil à ${pc.nom}. S'il ne s'allume pas, il faudra le faire à la main.` : `Je n'ai pas pu envoyer le signal de réveil à ${pc.nom}.`;
     if (o.online === false) return cible === "portable" ? `${Nom} n'est pas connecté au Wi-Fi de la maison.` : `${Nom} a l'air éteint.`;
     return { pause: "Pause.", lecture: "C'est reparti.", avancer: "J'avance de 10 secondes.", reculer: "Je recule de 10 secondes.", plus_fort: `Je monte le son sur ${pc.nom}.`, moins_fort: `Je baisse le son sur ${pc.nom}.`, couper_son: `Je coupe le son sur ${pc.nom}.`, remettre_son: `Je remets le son sur ${pc.nom}.`, regler_volume: `Je mets le son à ${Math.max(0, Math.min(100, Math.round(+a.niveau || 50)))} % sur ${pc.nom}.`, fermer: "Je ferme la vidéo." }[cmd] || "C'est fait.";
@@ -499,6 +502,7 @@
         return pcCmd(a);
       }
       case "ordi": case "film_ordi": return pcCmd(a);
+      case "appli_tele": return pcCmd({ ...a, cible: "salon" });
       case "film_disque": return a.chemin ? pcCmd(a) : (window.disqueLancer?.(a) ?? "Je n'ai pas encore le catalogue du disque.");
     }
     return "";
