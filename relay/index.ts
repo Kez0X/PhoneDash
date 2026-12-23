@@ -661,9 +661,10 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
   let searches = 0, noTools = false, forced = false;
   // Un ordre clair pour le téléphone (volume, radio, minuteur, alarme) : Gemini doit passer par l'outil,
   // sinon il lui arrive de répondre « c'est fait » sans rien faire.
-  const isOrder = (question: string) => /\b(mets|met|remets|monte|baisse|r[eè]gle|coupe|arr[eê]te|[ée]teins|lance|augmente|diminue|enl[eè]ve|retire|annule|programme|change)\b/i.test(question)
-    && /\b(volume|son|musique|radio|fip|jazz|paradise|minuteur|timer|alarme|r[ée]veil|rappel|sonne|fort|vid[ée]o|pc|ordi|ordinateur|[ée]cran|pause|film|s[ée]rie|[ée]pisode|anim[ée])\b/i.test(question)
-    && !/\?\s*$/.test(question.replace(/s'il te pla[iî]t\s*\??$/i, "").trim()) || /\b(tu peux|peux-tu|pourrais-tu)\b.*\b(volume|son|musique|radio|minuteur|alarme|vid[ée]o|pc|ordi|ordinateur)\b/i.test(question);
+  // « Mais sur la télé… » : la transcription confond souvent « mets » et « mais » en début de phrase
+  const isOrder = (question: string) => (/(?<![\wÀ-ÿ])(mets|met|remets|monte|baisse|r[eè]gle|coupe|arr[eê]te|[ée]teins|lance|relance|ouvre|joue|passe|augmente|diminue|enl[eè]ve|retire|annule|programme|change)(?![\wÀ-ÿ])/i.test(question) || /^\W*mais\b.*(sur|à) (la t[ée]l[ée]|le pc|l'ordi|netflix)(?![\wÀ-ÿ])/i.test(question))
+    && /(?<![\wÀ-ÿ])(volume|son|musique|radio|fip|jazz|paradise|minuteur|timer|alarme|r[ée]veil|rappel|sonne|fort|vid[ée]o|pc|ordi|ordinateur|[ée]cran|pause|film|s[ée]rie|[ée]pisode|anim[ée]|t[ée]l[ée]|tv|salon|disque|netflix|france\s*\.?\s*tv|tf1|m6)(?![\wÀ-ÿ])/i.test(question)
+    && !/\?\s*$/.test(question.replace(/s'il te pla[iî]t\s*\??$/i, "").trim()) || /\b(tu peux|peux-tu|pourrais-tu)\b.*(?<![\wÀ-ÿ])(volume|son|musique|radio|minuteur|alarme|vid[ée]o|pc|ordi|ordinateur|t[ée]l[ée]|film|s[ée]rie|[ée]pisode|netflix)(?![\wÀ-ÿ])/i.test(question);
   let phoneOrder = isOrder(question);
   for (const { model, think } of tries) {
     for (let step = 0; step < 3; step++) {
