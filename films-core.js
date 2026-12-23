@@ -245,98 +245,230 @@
 
   // ---------- affichage (commun au tableau de bord et à l'appli) ----------
   const go = (s) => (s / 1e9).toFixed(s > 1e10 ? 0 : 1) + " Go";
+  // icônes dessinées (identiques sur Android, iPhone et le tableau de bord)
+  const P = {
+    play: '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor" stroke="none"/>',
+    playpause: '<path d="M4 6.5v11a.8.8 0 0 0 1.2.7l8-5.5a.8.8 0 0 0 0-1.4l-8-5.5A.8.8 0 0 0 4 6.5z" fill="currentColor" stroke="none"/><path d="M16.5 6v12M20.5 6v12"/>',
+    prev: '<path d="M19 6.5v11a.8.8 0 0 1-1.2.7l-8-5.5a.8.8 0 0 1 0-1.4l8-5.5A.8.8 0 0 1 19 6.5z" fill="currentColor" stroke="none"/><path d="M6 6v12"/>',
+    next: '<path d="M5 6.5v11a.8.8 0 0 0 1.2.7l8-5.5a.8.8 0 0 0 0-1.4l-8-5.5A.8.8 0 0 0 5 6.5z" fill="currentColor" stroke="none"/><path d="M18 6v12"/>',
+    back10: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 3.5v4h4"/><text x="12" y="15.3" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui,sans-serif">10</text>',
+    fwd10: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 3.5v4h-4"/><text x="12" y="15.3" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui,sans-serif">10</text>',
+    voldown: '<path d="M4 9.5h3l4.5-4v13L7 14.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 12h5"/>',
+    volup: '<path d="M4 9.5h3l4.5-4v13L7 14.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 12h5M18 9.5v5"/>',
+    mute: '<path d="M4 9.5h3l4.5-4v13L7 14.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    down: '<path d="M6 9.5l6 6 6-6"/>',
+    left: '<path d="M14.5 6l-6 6 6 6"/>',
+    right: '<path d="M9.5 6l6 6-6 6"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    reload: '<path d="M20 11a8 8 0 1 0-2.3 5.6"/><path d="M20 4.5V11h-6.5"/>',
+    list: '<path d="M8 7h12M8 12h12M8 17h12"/><circle cx="4" cy="7" r=".6" fill="currentColor"/><circle cx="4" cy="12" r=".6" fill="currentColor"/><circle cx="4" cy="17" r=".6" fill="currentColor"/>',
+    ici: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    portable: '<rect x="4.5" y="5" width="15" height="10" rx="1.5"/><path d="M2.5 18.5h19"/>',
+    fixe: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>',
+    salon: '<rect x="2.5" y="5" width="19" height="12" rx="1.5"/><path d="M8 20.5h8"/>',
+    remote: '<rect x="7.5" y="2.5" width="9" height="19" rx="4.5"/><circle cx="12" cy="8" r="1.8"/><path d="M10.5 13h3M10.5 16h3"/>',
+  };
+  const ic = (n, cls = "") => `<svg class="nf-ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
+  // « Episodes · 1. Arc Macao » → « 1. Arc Macao » ; « Episode 2 » → « Épisode 2 »
+  const seasonName = (s) => (s || "").split(" · ").filter((x) => !/^([ée]pisodes?|videos?|vid[ée]os?)$/i.test(x.trim())).join(" · ") || "Épisodes";
+  const epName = (n) => String(n || "").replace(/^episode\b/i, "Épisode");
+  const DEV_SUB = { ici: "VLC sur ce téléphone · à la maison", portable: "Plein écran sur le PC portable", fixe: "", salon: "Fire TV du salon · VLC" };
+
   function mount(root, opts) {
     const devices = opts.devices;
     let device = localStorage.getItem(opts.deviceKey) || devices[0].id, q = "", catF = "Tout";
+    if (!devices.some((d) => d.id === device)) device = devices[0].id;
+    root.classList.add("nf");
     root.innerHTML = `
+      <header class="nf-bar">
+        <h1 class="nf-brand">Nos films</h1>
+        <button class="nf-devbtn" data-open="devices" aria-label="Choisir où regarder"></button>
+      </header>
       <div class="nf-top">
-        <input class="nf-q" placeholder="Chercher un film, une série…" autocomplete="off" enterkeyhint="search">
-        <div class="nf-dev"><span>Regarder sur</span>${devices.map((d) => `<button data-dev="${d.id}" class="${d.ok ? "" : "off"}">${esc(d.nom)}</button>`).join("")}</div>
-        <div class="nf-cats"></div>
+        <label class="nf-search">${ic("search")}<input class="nf-q" type="search" placeholder="Film, série, épisode…" autocomplete="off" enterkeyhint="search"><button class="nf-qx" data-qx hidden aria-label="Effacer">${ic("close")}</button></label>
+        <nav class="nf-cats"></nav>
       </div>
-      <div class="nf-info muted small"></div>
+      <div class="nf-info"></div>
       <div class="nf-body"></div>
-      <div class="nf-remote" hidden></div>
+      <div class="nf-mini" hidden></div>
       <div class="nf-panel" hidden></div>
       <div class="nf-toast" hidden></div>`;
     const $$ = (s) => root.querySelector(s);
+    const dev = () => devices.find((d) => d.id === device);
     let toastT;
-    const toast = (t) => { const n = $$(".nf-toast"); n.textContent = t; n.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (n.hidden = true), 5000); };
-    const tile = (it) => `
-      <button class="nf-tile" data-k="${esc(it.type === "serie" ? "s:" + it.dir : "f:" + it.chemin)}">
-        <div class="nf-poster"><img data-poster="${esc(it.titre)}" alt=""><span>${esc(it.titre)}</span>${it.type === "serie" && watched[it.dir] ? `<i class="nf-badge">En cours</i>` : ""}</div>
-        <b>${esc(it.titre)}</b><small>${it.type === "serie" ? `${it.eps.length} épisodes` : go(it.taille)}</small>
+    const toast = (t) => { if (!t) return; const n = $$(".nf-toast"); n.textContent = t; n.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (n.hidden = true), 4500); };
+    const keyOf = (it) => (it.type === "serie" ? "s:" + it.dir : "f:" + it.chemin);
+    const byKey = () => new Map((cat?.items ?? []).map((it) => [keyOf(it), it]));
+    const img = (titre, cls = "") => `<img class="${cls}" data-poster="${esc(titre)}" alt="">`;
+    const wire = (box) => box.querySelectorAll("img[data-poster]").forEach((im) => {
+      im.onload = () => { im.classList.add("ok"); im.parentElement.classList.add("has"); };
+      im.onerror = () => errs.push("image " + im.dataset.poster);
+      const t = im.dataset.poster;
+      if (posters[t]) im.src = posters[t]; else io.observe(im);
+    });
+    // où on en est dans une série : index de l'épisode en cours (−1 si jamais commencée)
+    const prog = (s) => { const w = watched[s.dir]; return w ? s.eps.findIndex((e) => e.chemin === w.chemin) : -1; };
+    const sub = (it) => {
+      if (it.type !== "serie") return go(it.taille);
+      const i = prog(it);
+      return i >= 0 ? `Épisode ${i + 1} sur ${it.eps.length}` : `${it.eps.length} épisodes`;
+    };
+    const tile = (it, big) => {
+      const i = it.type === "serie" ? prog(it) : -1;
+      return `<button class="nf-tile${big ? " big" : ""}" data-k="${esc(keyOf(it))}">
+        <div class="nf-poster">${img(it.titre)}<span class="nf-ptitle">${esc(it.titre)}</span>
+          ${i >= 0 ? `<i class="nf-bar2"><i style="width:${Math.max(4, Math.round(((i + 1) / it.eps.length) * 100))}%"></i></i>` : ""}</div>
+        <b>${esc(it.titre)}</b><small>${esc(sub(it))}</small>
       </button>`;
-    const byKey = () => new Map((cat?.items ?? []).map((it) => [it.type === "serie" ? "s:" + it.dir : "f:" + it.chemin, it]));
-    const RBTN = [["prev", "⏮", "Épisode précédent"], ["reculer", "⏪", "Reculer de 10 s"], ["pause", "⏯", "Pause / lecture"], ["avancer", "⏩", "Avancer de 10 s"], ["next", "⏭", "Épisode suivant"],
-      ["moins_fort", "🔉", "Moins fort"], ["plus_fort", "🔊", "Plus fort"], ["couper_son", "🔇", "Couper / remettre le son"], ["fermer", "⏹", "Fermer"]];
-    function renderRemote() {
-      const r = $$(".nf-remote");
-      if (device === "ici" || !devices.find((d) => d.id === device)?.ok) { r.hidden = true; root.classList.remove("nf-hasremote"); return; }
-      const n = nowAll()[device], it = n && byKey().get(n.k), ep = it?.type === "serie" ? it.eps.find((e) => e.chemin === n.chemin) : null;
-      const i = ep ? it.eps.indexOf(ep) : -1;
-      r.innerHTML = `<div class="nf-rnow">${n ? `<b>${esc(n.titre)}</b>${ep ? ` · ${esc(ep.nom)}` : ""}` : `<span class="muted">Télécommande · ${esc(devices.find((d) => d.id === device).nom)}</span>`}</div>
-        <div class="nf-rbtns">${RBTN.map(([c, ic, lb]) => `<button data-rc="${c}" title="${lb}" aria-label="${lb}" ${(c === "prev" && i < 1) || (c === "next" && (i < 0 || i + 1 >= it.eps.length)) ? "disabled" : ""}>${ic}</button>`).join("")}</div>`;
-      r.hidden = false; root.classList.add("nf-hasremote");
-    }
-    let muted = false;
-    async function onRemote(c) {
-      if (c === "prev" || c === "next") {
-        const n = nowAll()[device], it = n && byKey().get(n.k);
-        if (!it || it.type !== "serie") return;
-        const ep = it.eps[it.eps.findIndex((e) => e.chemin === n.chemin) + (c === "next" ? 1 : -1)];
-        if (!ep) return;
-        toast(await playItem(it, device, ep)); render(); return;
-      }
-      if (c === "couper_son") { c = muted ? "remettre_son" : "couper_son"; muted = !muted; }
-      if (c === "fermer") setNow(device, null);
-      const msg = await remote(device, c);
-      if (msg && !/^(Pause|C'est reparti|J'avance|Je recule|Je monte|Je baisse|Je coupe|Je remets|Je ferme|C'est fait)/.test(msg)) toast(msg);
-      renderRemote();
-    }
+    };
+
+    // ---------- page d'accueil, catégorie, recherche ----------
     function render() {
-      renderRemote();
       const items = cat?.items ?? [];
-      root.querySelectorAll("[data-dev]").forEach((b) => b.classList.toggle("on", b.dataset.dev === device));
+      const d = dev();
+      $$(".nf-devbtn").innerHTML = `<span class="nf-devlbl">Regarder sur</span><span class="nf-devname">${ic(d.id)}${esc(d.nom)}${ic("down", "sm")}</span>`;
       const org = organize(items);
-      $$(".nf-cats").innerHTML = ["Tout", ...org.map((c) => c.titre)].map((c) => `<button data-cat="${esc(c)}" class="${c === catF ? "on" : ""}">${esc(c)}</button>`).join("");
+      $$(".nf-cats").innerHTML = ["Tout", ...org.map((c) => c.titre)].map((c) => `<button data-cat="${esc(c)}" class="${c === catF && !q ? "on" : ""}">${esc(c === "Tout" ? "Accueil" : c)}</button>`).join("");
+      $$(".nf-qx").hidden = !q;
       const nF = items.filter((i) => i.type === "film").length;
-      $$(".nf-info").textContent = cat ? `${nF} films · ${items.length - nF} séries · catalogue du ${new Date(cat.t).toLocaleDateString("fr-FR")}` : "Lecture du disque…";
+      if (!$$(".nf-info .nf-key")) $$(".nf-info").textContent = cat ? "" : "Lecture du disque… (une trentaine de secondes la première fois)";
       let html = "";
       const nq = norm(q);
       if (nq) {
         const L = items.filter((i) => norm(i.titre).includes(nq) || norm(i.coll).includes(nq) || (i.type === "serie" && i.eps.some((e) => norm(e.nom).includes(nq))));
-        html = `<section class="nf-cat"><h2>Sur notre disque</h2><div class="nf-grid">${L.map(tile).join("") || `<p class="muted">Pas sur le disque.</p>`}</div></section>`
-          + (nq.length >= 3 ? `<section class="nf-cat"><h2>Sur nos plateformes <small>Arte, france.tv, TF1+, M6+, Netflix</small></h2><div class="nf-web">${webHtml(q)}</div></section>` : "");
-      } else {
-        // « Reprendre » : les séries en cours, la plus récente d'abord
+        html = `<section class="nf-sec"><h2>Sur notre disque <small>${L.length || ""}</small></h2>${L.length ? `<div class="nf-grid">${L.map((x) => tile(x)).join("")}</div>` : `<p class="nf-empty">Rien de ce nom sur le disque.</p>`}</section>`
+          + (nq.length >= 3 ? `<section class="nf-sec"><h2>Sur nos plateformes <small>Arte, france.tv, TF1+, M6+, Netflix</small></h2><div class="nf-web">${webHtml(q)}</div></section>` : "");
+      } else if (catF !== "Tout") {
+        const c = org.find((x) => x.titre === catF);
+        html = `<button class="nf-backcat" data-cat="Tout">${ic("left", "sm")}Accueil</button><h2 class="nf-cattitle">${esc(catF)}</h2>`
+          + (c?.rayons ?? []).map((r) => `<section class="nf-sec">${c.rayons.length > 1 ? `<h3>${esc(r.titre)} <small>${r.items.length}</small></h3>` : ""}<div class="nf-grid">${r.items.map((x) => tile(x)).join("")}</div></section>`).join("");
+      } else if (cat) {
         const enCours = items.filter((i) => i.type === "serie" && watched[i.dir]).sort((a, b) => watched[b.dir].t - watched[a.dir].t);
-        if (enCours.length && catF === "Tout") html += `<section class="nf-cat"><h2>Reprendre</h2><div class="nf-row">${enCours.map(tile).join("")}</div></section>`;
-        // « Ajoutés récemment » : les derniers arrivés sur le disque (date du fichier, ou du dernier épisode d'une série)
-        const recents = items.filter((i) => i.modif).sort((a, b) => b.modif - a.modif).slice(0, 15);
-        if (recents.length >= 3 && catF === "Tout") html += `<section class="nf-cat"><h2>Ajoutés récemment</h2><div class="nf-row">${recents.map(tile).join("")}</div></section>`;
-        for (const c of org) {
-          if (catF !== "Tout" && c.titre !== catF) continue;
-          html += `<section class="nf-cat"><h2>${esc(c.titre)}</h2>${c.rayons.map((r) => `
-            ${c.rayons.length > 1 ? `<h3>${esc(r.titre)} <small>${r.items.length}</small></h3>` : ""}
-            <div class="${catF === "Tout" ? "nf-row" : "nf-grid"}">${r.items.map(tile).join("")}</div>`).join("")}</section>`;
+        const hero = enCours[0];
+        if (hero) {
+          const i = prog(hero), nx = nextEp(hero);
+          html += `<section class="nf-hero" data-k="${esc(keyOf(hero))}">
+            <div class="nf-herobg">${img(hero.titre)}</div>
+            <div class="nf-herofg">
+              <div class="nf-heroposter nf-poster">${img(hero.titre)}</div>
+              <div class="nf-herotxt">
+                <span class="nf-kicker">Reprendre</span>
+                <h2>${esc(hero.titre)}</h2>
+                <p>${esc(epName(nx.nom))}${seasonName(nx.saison) !== "Épisodes" ? ` · ${esc(seasonName(nx.saison))}` : ""}</p>
+                <i class="nf-bar2"><i style="width:${Math.max(4, Math.round(((Math.max(i, 0) + 1) / hero.eps.length) * 100))}%"></i></i>
+                <small>Épisode ${hero.eps.indexOf(nx) + 1} sur ${hero.eps.length}</small>
+              </div>
+            </div>
+            <div class="nf-heroact">
+              <button class="nf-btn primary" data-play="${esc(keyOf(hero))}" data-ep="${esc(nx.chemin)}">${ic("play")}Reprendre</button>
+              <button class="nf-btn ghost" data-k="${esc(keyOf(hero))}">${ic("list")}Épisodes</button>
+            </div>
+          </section>`;
         }
+        if (enCours.length > 1) html += `<section class="nf-sec"><h2>Continuer</h2><div class="nf-row">${enCours.slice(1).map((x) => tile(x)).join("")}</div></section>`;
+        const recents = items.filter((i) => i.modif).sort((a, b) => b.modif - a.modif).slice(0, 15);
+        if (recents.length >= 3) html += `<section class="nf-sec"><h2>Ajoutés récemment</h2><div class="nf-row">${recents.map((x) => tile(x)).join("")}</div></section>`;
+        for (const c of org) {
+          const all = c.rayons.flatMap((r) => r.items);
+          html += `<section class="nf-sec"><button class="nf-h2" data-cat="${esc(c.titre)}"><h2>${esc(c.titre)}</h2><span>${all.length} ${ic("right", "sm")}</span></button>
+            <div class="nf-row">${all.slice(0, 18).map((x) => tile(x)).join("")}${all.length > 18 ? `<button class="nf-more" data-cat="${esc(c.titre)}">Tout voir<br><b>${all.length}</b></button>` : ""}</div></section>`;
+        }
+        html += `<p class="nf-foot">${nF} films · ${items.length - nF} séries · catalogue du ${new Date(cat.t).toLocaleDateString("fr-FR")}<br><button class="nf-reload" data-reload>${ic("reload", "xs")} Relire le disque</button></p>`;
       }
       $$(".nf-body").innerHTML = html;
-      root.querySelectorAll("img[data-poster]").forEach((img) => { img.onload = () => img.parentElement.classList.add("has"); img.onerror = () => errs.push("image " + img.dataset.poster); io.observe(img); });
+      wire($$(".nf-body"));
+      renderMini();
     }
+
+    // ---------- fiches (film, série), choix de l'appareil, télécommande ----------
+    const sheet = (html, cls = "") => { const p = $$(".nf-panel"); p.innerHTML = `<div class="nf-sheet ${cls}"><i class="nf-grip"></i>${html}</div>`; p.hidden = false; wire(p); document.documentElement.classList.add("nf-lock"); return p; };
+    const closeSheet = () => { $$(".nf-panel").hidden = true; $$(".nf-panel").dataset.k = ""; $$(".nf-panel").dataset.kind = ""; document.documentElement.classList.remove("nf-lock"); };
+    const devChips = () => `<div class="nf-devchips">${devices.map((d) => `<button data-dev="${d.id}" class="${d.id === device ? "on" : ""}${d.ok ? "" : " off"}">${ic(d.id)}${esc(d.nom)}</button>`).join("")}</div>`;
+    const head = (it, extra) => `<div class="nf-shead"><div class="nf-shbg">${img(it.titre)}</div>
+      <div class="nf-shfg"><div class="nf-poster sm">${img(it.titre)}</div><div><h2>${esc(it.titre)}</h2><p>${extra}</p></div>
+      <button class="nf-x" data-close aria-label="Fermer">${ic("close")}</button></div></div>`;
+    function openFilm(it) {
+      const p = sheet(`${head(it, `${esc(ROW_NAME[it.coll] ?? it.coll)} · ${go(it.taille)}`)}
+        <div class="nf-sbody"><span class="nf-lbl">Regarder sur</span>${devChips()}
+        <button class="nf-btn primary wide" data-play="${esc(keyOf(it))}">${ic("play")}${device === "ici" ? "Lancer ici" : `Lancer sur ${esc(dev().nom.replace(/^PC/, "le PC").replace(/^Télé/, "la télé"))}`}</button></div>`);
+      p.dataset.k = keyOf(it); p.dataset.kind = "film";
+    }
+    let season = null;
+    function openSerie(it, keepSeason) {
+      const nx = nextEp(it), cur = watched[it.dir]?.chemin, ci = it.eps.findIndex((e) => e.chemin === cur), seasons = {};
+      for (const e of it.eps) (seasons[seasonName(e.saison)] ??= []).push(e);
+      const names = Object.keys(seasons);
+      if (!keepSeason || !seasons[season]) season = (names.find((s) => seasons[s].includes(nx)) ?? names[0]);
+      const p = sheet(`${head(it, `${it.eps.length} épisodes${ci >= 0 ? ` · en cours : épisode ${ci + 1}` : ""}`)}
+        <div class="nf-sbody"><span class="nf-lbl">Regarder sur</span>${devChips()}
+        <button class="nf-btn primary wide" data-play="${esc(keyOf(it))}" data-ep="${esc(nx.chemin)}">${ic("play")}${ci >= 0 ? "Reprendre" : "Commencer"} · ${esc(epName(nx.nom))}</button>
+        ${names.length > 1 ? `<div class="nf-seasons">${names.map((s) => `<button data-season="${esc(s)}" class="${s === season ? "on" : ""}">${esc(s)} <small>${seasons[s].length}</small></button>`).join("")}</div>` : ""}
+        <ol class="nf-eps">${seasons[season].map((e) => { const k = it.eps.indexOf(e); return `<li><button data-play="${esc(keyOf(it))}" data-ep="${esc(e.chemin)}" class="${k < ci ? "vu" : k === ci ? "cur" : ""}">
+          <span class="nf-epn">${k === ci ? ic("play", "sm") : k < ci ? ic("check", "sm") : k + 1}</span><span class="nf-ept">${esc(epName(e.nom))}</span></button></li>`; }).join("")}</ol></div>`, "tall");
+      p.dataset.k = keyOf(it); p.dataset.kind = "serie";
+      p.querySelector(".nf-eps .cur")?.scrollIntoView({ block: "center" });
+    }
+    function openDevices() {
+      const p = sheet(`<div class="nf-stitle"><h2>Regarder sur</h2><button class="nf-x" data-close aria-label="Fermer">${ic("close")}</button></div>
+        <div class="nf-devlist">${devices.map((d) => `<button data-dev="${d.id}" data-closeafter class="${d.id === device ? "on" : ""}${d.ok ? "" : " off"}">
+          <span class="nf-devic">${ic(d.id)}</span><span><b>${esc(d.nom)}</b><small>${esc(d.ok ? DEV_SUB[d.id] ?? "" : d.pourquoi ?? "Pas encore disponible")}</small></span>${d.id === device ? ic("check", "nf-ok") : ""}</button>`).join("")}</div>`);
+      p.dataset.kind = "devices";
+    }
+    // ---------- mini-lecteur + télécommande (PC / télé du salon) ----------
+    const nowOn = () => { const n = nowAll()[device], it = n && byKey().get(n.k), ep = it?.type === "serie" ? it.eps.find((e) => e.chemin === n.chemin) : null; return { n, it, ep, i: ep ? it.eps.indexOf(ep) : -1 }; };
+    function renderMini() {
+      const m = $$(".nf-mini");
+      if (device === "ici" || !dev()?.ok) { m.hidden = true; root.classList.remove("nf-hasmini"); return; }
+      const { n, it, ep } = nowOn();
+      m.innerHTML = `<button class="nf-minimain" data-open="remote">
+          <div class="nf-poster xs">${n ? img(n.titre) : `<span class="nf-devic">${ic(device)}</span>`}</div>
+          <span class="nf-minitxt"><b>${n ? esc(n.titre) : "Télécommande"}</b><small>${ep ? esc(epName(ep.nom)) + " · " : ""}${esc(dev().nom)}</small></span></button>
+        <button class="nf-ibtn" data-rc="pause" aria-label="Pause / lecture">${ic("playpause")}</button>
+        ${it?.type === "serie" ? `<button class="nf-ibtn" data-rc="next" aria-label="Épisode suivant">${ic("next")}</button>` : `<button class="nf-ibtn" data-open="remote" aria-label="Télécommande">${ic("remote")}</button>`}`;
+      m.hidden = false; root.classList.add("nf-hasmini"); wire(m);
+    }
+    function openRemote() {
+      const { n, it, ep, i } = nowOn();
+      const can = (c) => !(c === "prev" && i < 1) && !(c === "next" && (i < 0 || i + 1 >= it.eps.length));
+      const b = (c, name, lbl, cls = "") => `<button class="nf-rb ${cls}" data-rc="${c}" aria-label="${lbl}" ${can(c) ? "" : "disabled"}>${ic(name)}<small>${lbl}</small></button>`;
+      const p = sheet(`<div class="nf-stitle"><h2>${ic(device, "sm")} ${esc(dev().nom)}</h2><button class="nf-x" data-close aria-label="Fermer">${ic("close")}</button></div>
+        <div class="nf-rnow">${n ? `<div class="nf-poster sm">${img(n.titre)}</div><div><b>${esc(n.titre)}</b><small>${ep ? `${esc(epName(ep.nom))} · ${i + 1}/${it.eps.length}` : "En lecture"}</small></div>` : `<p class="nf-empty">Rien de lancé depuis l'appli : la télécommande marche quand même.</p>`}</div>
+        <div class="nf-rmain">${b("prev", "prev", "Précédent")}${b("reculer", "back10", "−10 s")}${b("pause", "playpause", "Pause", "big")}${b("avancer", "fwd10", "+10 s")}${b("next", "next", "Suivant")}</div>
+        <div class="nf-rvol">${b("moins_fort", "voldown", "Moins fort")}${b("couper_son", "mute", "Muet")}${b("plus_fort", "volup", "Plus fort")}</div>
+        <button class="nf-btn danger wide" data-rc="fermer">${ic("stop")}Arrêter la lecture</button>`);
+      p.dataset.kind = "remote";
+    }
+    let muted = false;
+    async function onRemote(c) {
+      if (c === "prev" || c === "next") {
+        const { n, it } = nowOn();
+        if (!it || it.type !== "serie") return;
+        const ep = it.eps[it.eps.findIndex((e) => e.chemin === n.chemin) + (c === "next" ? 1 : -1)];
+        if (!ep) return;
+        toast(await playItem(it, device, ep)); render(); if ($$(".nf-panel").dataset.kind === "remote") openRemote(); return;
+      }
+      if (c === "couper_son") { c = muted ? "remettre_son" : "couper_son"; muted = !muted; }
+      if (c === "fermer") { setNow(device, null); closeSheet(); }
+      const msg = await remote(device, c);
+      if (msg && !/^(Pause|C'est reparti|J'avance|Je recule|Je monte|Je baisse|Je coupe|Je remets|Je ferme|C'est fait)/.test(msg)) toast(msg);
+      renderMini();
+    }
+
     // ---------- recherche sur nos plateformes (JustWatch via le relais), en plus du disque ----------
     const web = {}; let webT;
     const own = () => JSON.parse(localStorage.getItem("dash-services") || '["Netflix"]').map((n) => n.toLowerCase());
     function webHtml(query) {
       const r = web[norm(query)];
-      if (!r) return `<p class="muted">Recherche…</p>`;
-      if (r.error) return `<p class="muted">Recherche impossible pour l'instant.</p>`;
-      const L = r.list.map((f) => ({ ...f, offres: [...f.gratuit.map((o) => ({ ...o, g: 1 })), ...own().map((n) => f.abonnement.find((o) => o.nom.toLowerCase().startsWith(n))).filter(Boolean).map((o) => ({ ...o, nom: o.nom.replace(/ (Standard|Basic|Premium).*$/i, "") }))] })) /* un seul bouton par abonnement (« Netflix », pas « Netflix Standard with Ads ») */.filter((f) => f.offres.length);
-      if (!L.length) return `<p class="muted">Pas disponible sur nos plateformes.</p>`;
-      return L.map((f, i) => `<div class="nf-wcard">${f.affiche ? `<img src="${esc(f.affiche)}" alt="">` : `<div class="nf-wnone"></div>`}
+      if (!r) return `<p class="nf-empty">Recherche…</p>`;
+      if (r.error) return `<p class="nf-empty">Recherche impossible pour l'instant.</p>`;
+      const L = r.list.map((f) => ({ ...f, offres: [...f.gratuit.map((o) => ({ ...o, g: 1 })), ...own().map((n) => f.abonnement.find((o) => o.nom.toLowerCase().startsWith(n))).filter(Boolean).map((o) => ({ ...o, nom: o.nom.replace(/ (Standard|Basic|Premium).*$/i, "") }))] })) /* un seul bouton par abonnement */.filter((f) => f.offres.length);
+      if (!L.length) return `<p class="nf-empty">Pas disponible sur nos plateformes.</p>`;
+      return L.map((f) => `<div class="nf-wcard">${f.affiche ? `<img src="${esc(f.affiche)}" alt="">` : `<div class="nf-wnone"></div>`}
         <div><b>${esc(f.titre)}</b><small>${esc(f.type)}${f.annee ? " · " + f.annee : ""}</small>
-        <div class="nf-woffers">${f.offres.map((o) => `<button data-offer="${esc(o.lien)}" data-otitre="${esc(f.titre)}">${esc(o.nom)}${o.g ? "" : " ★"}</button>`).join("")}</div></div></div>`).join("");
+        <div class="nf-woffers">${f.offres.map((o) => `<button data-offer="${esc(o.lien)}" data-otitre="${esc(f.titre)}">${ic("play", "xs")}${esc(o.nom)}${o.g ? "" : " ★"}</button>`).join("")}</div></div></div>`).join("");
     }
     function webSearch(query) {
       const k = norm(query);
@@ -349,26 +481,40 @@
         if (norm(q) === k) { const n = $$(".nf-web"); if (n) n.innerHTML = webHtml(q); }
       }, 600);
     }
-    function openSerie(it) {
-      const p = $$(".nf-panel"), nx = nextEp(it), seasons = {};
-      for (const e of it.eps) (seasons[e.saison || "Épisodes"] ??= []).push(e);
-      p.innerHTML = `<div class="nf-sheet"><header><b>${esc(it.titre)}</b><button data-close>✕</button></header>
-        <button class="nf-resume" data-ep="${esc(nx.chemin)}">▶ ${watched[it.dir] ? "Reprendre" : "Commencer"} : ${esc(nx.nom)}</button>
-        ${Object.entries(seasons).map(([s, L]) => `<details ${L.some((e) => e.chemin === nx.chemin) ? "open" : ""}><summary>${esc(s)} <small>${L.length}</small></summary>${L.map((e) => `<button class="nf-ep${e.chemin === watched[it.dir]?.chemin ? " vu" : ""}" data-ep="${esc(e.chemin)}">${esc(e.nom)}</button>`).join("")}</details>`).join("")}</div>`;
-      p.hidden = false; p.dataset.k = "s:" + it.dir;
-    }
+
+    // ---------- clics ----------
     root.addEventListener("click", async (e) => {
-      const dv = e.target.closest("[data-dev]"), c = e.target.closest("[data-cat]"), t = e.target.closest(".nf-tile"), ep = e.target.closest("[data-ep]");
-      const of = e.target.closest("[data-offer]"), rc = e.target.closest("[data-rc]");
-      if (rc) { rc.classList.add("hit"); setTimeout(() => rc.classList.remove("hit"), 250); return onRemote(rc.dataset.rc); }
+      const T = (s) => e.target.closest(s);
+      const rc = T("[data-rc]"), of = T("[data-offer]"), pl = T("[data-play]"), dv = T("[data-dev]"), op = T("[data-open]"), c = T("[data-cat]"), sn = T("[data-season]"), k = T("[data-k]");
+      if (rc) { rc.classList.add("hit"); setTimeout(() => rc.classList.remove("hit"), 220); return onRemote(rc.dataset.rc); }
       if (of) return toast(await openOffer(device, of.dataset.offer, of.dataset.otitre));
-      if (dv) { device = dv.dataset.dev; localStorage.setItem(opts.deviceKey, device); const d = devices.find((x) => x.id === device); if (!d.ok) toast(d.pourquoi); render(); }
-      else if (c) { catF = c.dataset.cat; render(); root.scrollTop = 0; }
-      else if (e.target.closest("[data-close]") || e.target.classList.contains("nf-panel")) $$(".nf-panel").hidden = true;
-      else if (ep) { const it = byKey().get($$(".nf-panel").dataset.k); $$(".nf-panel").hidden = true; toast(await playItem(it, device, it.eps.find((y) => y.chemin === ep.dataset.ep))); render(); }
-      else if (t) { const it = byKey().get(t.dataset.k); if (it.type === "serie") openSerie(it); else toast(await playItem(it, device)); }
+      if (T("[data-close]") || e.target.classList.contains("nf-panel")) return closeSheet();
+      if (T("[data-reload]")) { $$(".nf-info").textContent = "Lecture du disque… (une trentaine de secondes)"; return refresh(true); }
+      if (T("[data-qx]")) { q = ""; $$(".nf-q").value = ""; render(); return; }
+      if (dv) {
+        const d = devices.find((x) => x.id === dv.dataset.dev);
+        if (!d.ok) return toast(d.pourquoi);
+        device = d.id; localStorage.setItem(opts.deviceKey, device);
+        const kind = $$(".nf-panel").dataset.kind, pk = $$(".nf-panel").dataset.k;
+        if (kind === "devices") closeSheet();
+        else if (kind === "serie") openSerie(byKey().get(pk), true);
+        else if (kind === "film") openFilm(byKey().get(pk));
+        render(); return;
+      }
+      if (op) return op.dataset.open === "devices" ? openDevices() : openRemote();
+      if (sn) { season = sn.dataset.season; return openSerie(byKey().get($$(".nf-panel").dataset.k), true); }
+      if (pl) {
+        const it = byKey().get(pl.dataset.play); if (!it) return;
+        const ep = pl.dataset.ep ? it.eps.find((y) => y.chemin === pl.dataset.ep) : undefined;
+        pl.classList.add("busy");
+        const msg = await playItem(it, device, ep);
+        closeSheet(); toast(msg); render(); return;
+      }
+      if (c) { catF = c.dataset.cat; q = ""; $$(".nf-q").value = ""; render(); (root.scrollTo ? root : window).scrollTo?.({ top: 0 }); window.scrollTo({ top: 0 }); return; }
+      if (k) { const it = byKey().get(k.dataset.k); if (it) it.type === "serie" ? openSerie(it) : openFilm(it); }
     });
-    $$(".nf-q").addEventListener("input", (e) => { q = e.target.value; render(); webSearch(q); });
+    $$(".nf-q").addEventListener("input", (e) => { q = e.target.value; if (q) catF = "Tout"; render(); webSearch(q); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$$(".nf-panel").hidden) closeSheet(); });
     async function refresh(force) {
       if (!force && cat && Date.now() - cat.t < 24 * 3600e3) return render();
       if (!window.Repas?.getKey()) {
