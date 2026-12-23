@@ -176,6 +176,11 @@
   async function playOn(cible, chemin, titre) {
     if (cible === "ici") { // ce téléphone : VLC lit le fichier sur le partage Windows de la Freebox
       const path = ("DD Alexandrine/" + chemin).split("/").map(encodeURIComponent).join("/");
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      if (ios) { // VLC pour iPhone (App Store) : schéma x-callback officiel
+        location.href = `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent("smb://192.168.1.254/" + path)}`;
+        return "J'ouvre VLC… (à la maison seulement ; installe VLC depuis l'App Store si rien ne s'ouvre)";
+      }
       location.href = `intent://192.168.1.254/${path}#Intent;scheme=smb;package=org.videolan.vlc;type=video/*;S.title=${encodeURIComponent(titre)};S.browser_fallback_url=${encodeURIComponent("https://play.google.com/store/apps/details?id=org.videolan.vlc")};end`;
       return "J'ouvre VLC… (à la maison seulement)";
     }
