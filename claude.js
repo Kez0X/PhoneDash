@@ -392,7 +392,7 @@
     if (BYE_RE.test(q) && q.split(/\s+/).length <= 12) return hide();
     if (q.split(/\s+/).length <= 5 && /\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
     // réponse longue (recherche web, action) : il dit qu'il s'en occupe, pour ne pas laisser un blanc
-    const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, voiceVol() * styleGain() * (0.35 + 0.65 * distT())); if (voiceStyle?.style === "chuchote") u.rate = 0.95; speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
+    const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, voiceVol() * hourGain() * styleGain() * (0.35 + 0.65 * distT())); if (voiceStyle?.style === "chuchote") u.rate = 0.95; speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
     try {
       // chemin rapide : la réponse est déjà là (calculée en même temps que la transcription)
       let d = pre ?? await fetch(RELAY, {
@@ -513,6 +513,11 @@
   // Volume de sa voix : temporaire (cette conversation) sauf si on demande un réglage permanent
   let tempVoice = null;
   const voiceVol = () => tempVoice ?? +(localStorage.getItem("alfred-voice-vol") || 1);
+  // Horaires choisis par Luka (23/12) : silence complet de 23 h à 6 h (il n'écoute plus son nom, minuteurs et alarmes sonnent quand même),
+  // voix à moitié moins forte de 19 h à 23 h.
+  const nightSilent = () => { const h = new Date().getHours(); return h >= 23 || h < 6; };
+  const hourGain = () => (new Date().getHours() >= 19 ? 0.5 : 1);
+  window.alfredNightSilent = nightSilent;
   // ---------- Style de la voix (chuchoté / normal / fort), indépendant de la distance ----------
   // Un chuchotement n'a pas de vibration des cordes vocales (pas de hauteur de voix mesurable) ;
   // une voix forte est plus aiguë que la voix normale de la personne. Ces deux indices ne dépendent pas du volume
@@ -585,7 +590,7 @@
       if (id !== speakId) return ok();
       const ctx = audio(); ctx.resume();
       const src = ctx.createBufferSource(), an = ctx.createAnalyser(), g = ctx.createGain(); an.fftSize = 256;
-      g.gain.value = voiceVol() * styleGain() * (0.55 + 0.85 * distT()); // voix Gemini : 55 % de près → 140 % de loin
+      g.gain.value = voiceVol() * hourGain() * styleGain() * (0.55 + 0.85 * distT()); // voix Gemini : 55 % de près → 140 % de loin
       src.buffer = buf; src.connect(an).connect(g).connect(ctx.destination);
       curSrc = src; bargeStart();
       const data = new Uint8Array(an.fftSize);
@@ -630,7 +635,7 @@
   function androidSayOne(msg) {
     return new Promise((ok) => {
       const u = new SpeechSynthesisUtterance(msg);
-      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * styleGain() * (0.35 + 0.65 * distT())); if (voiceStyle?.style === "chuchote") u.rate = 0.95; // voix du téléphone (max 1) : 35 % de près → 100 % de loin
+      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * hourGain() * styleGain() * (0.35 + 0.65 * distT())); if (voiceStyle?.style === "chuchote") u.rate = 0.95; // voix du téléphone (max 1) : 35 % de près → 100 % de loin
       u.onstart = () => bargeStart();
       const v = speechSynthesis.getVoices().find((x) => x.lang?.replace("_", "-").startsWith("fr-FR"));
       if (v) u.voice = v;
@@ -793,7 +798,7 @@
           if (final && rec.started && !/^(alfred|\[unk\])$/.test(t.trim())) rec.voskEnd = true;
         } if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 300); }
         if (t && window.radioPlaying?.()) { const M = (window.__musicHeard ??= []); if (M[M.length - 1]?.slice(9) !== t) M.push(new Date().toLocaleTimeString() + " " + t); if (M.length > 200) M.shift(); }
-        if (!open && Date.now() > quietUntil && (final ? WAKE_RE : /\balfred\b/).test((t || "").trim())) { if (allowed()) call(); else if (Date.now() - lastIgn > 60000) { lastIgn = Date.now(); silentLog("réveil ignoré (Luka absent) : " + t); } } };
+        if (!open && Date.now() > quietUntil && (final ? WAKE_RE : /\balfred\b/).test((t || "").trim())) { if (nightSilent()) { if (Date.now() - lastIgn > 60000) { lastIgn = Date.now(); silentLog("réveil ignoré (nuit, 23 h – 6 h) : " + t); } } else if (allowed()) call(); else if (Date.now() - lastIgn > 60000) { lastIgn = Date.now(); silentLog("réveil ignoré (Luka absent) : " + t); } } };
       freshRecognizer = () => { try { r?.remove?.(); } catch {} r = music ? new m.KaldiRecognizer(ctx.sampleRate, JSON.stringify(["alfred", "[unk]"])) : new m.KaldiRecognizer(ctx.sampleRate); hook(r); if (wake) wake.r = r; };
       freshRecognizer();
       const node = ctx.createScriptProcessor(4096, 1, 1);
