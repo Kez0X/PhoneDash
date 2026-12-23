@@ -648,6 +648,7 @@ Pour un minuteur, une alarme, un rappel sonore, la radio/musique ou un volume, a
 Les horaires des prochains bus sont dans les informations du tableau de bord : pour « dans combien de temps », calcule l'écart avec l'heure actuelle.
 C'est une conversation : réponds naturellement, enchaîne sur ce qui vient d'être dit, et pose une question de relance seulement si c'est vraiment utile.
 Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le plus probable ; si vraiment c'est incompréhensible, demande de répéter.`;
+  if (audio) system += `\n\nFORMAT OBLIGATOIRE (on te parle à voix haute, tu reçois le son) : la toute première ligne de ta réponse est TOUJOURS « ENTENDU: » suivi des paroles exactes de la personne, même si tu appelles un outil, même si tu réponds [silence]. Ensuite seulement ta réponse.`;
   const errs: string[] = [];
   const contents: any[] = [...history, { role: "user", parts: audio ? [
     { inlineData: { mimeType: "audio/wav", data: audio } },
