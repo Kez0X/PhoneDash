@@ -686,8 +686,10 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
       if (!r.ok) { errs.push(`${model}${think ? "" : "-vite"} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); break; }
       const parts = d.candidates?.[0]?.content?.parts ?? [];
       if (audio) for (const p of parts) if (typeof p.text === "string") {
-        const m = p.text.match(/^\s*\**\s*ENTEND\w{0,3}\s*\**\s*:[ \t]*(.*)$/mi); // « ENTENDI: », « **Entendu** : »… (24/12)
-        if (m) { heardMark = true; if (!heard) heard = m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, ""); p.text = p.text.replace(m[0], "").trim(); }
+        // la ligne peut déborder sur la suivante (24/12 : « Bon, mets l'Étrange / Noël de monsieur Jack… ») : on prend jusqu'à la réponse « [émotion] »
+        // (seulement si la ligne s'arrête au milieu d'une phrase, sans ponctuation finale)
+        const m = p.text.match(/^\s*\**\s*ENTEND\w{0,3}\s*\**\s*:[ \t]*([^\n]*[^\n.?!…»"\s][ \t]*\n(?!\s*\[)[^\n]+|[^\n]*)/mi); // « ENTENDI: », « **Entendu** : »… (24/12)
+        if (m) { heardMark = true; if (!heard) heard = m[1].replace(/\s*\n\s*/g, " ").trim().replace(/^[«"]\s*|\s*[»"]$/g, ""); p.text = p.text.replace(m[0], "").trim(); }
       }
       const call = parts.find((p: any) => p.functionCall)?.functionCall;
       if (call?.name === "recherche_web" && !noTools) {
@@ -717,7 +719,8 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
       // Gemini a parfois ÉCRIT l'appel d'outil dans sa phrase (« <bun>{"cible": "portable", "titre": … ») au lieu de l'appeler
       const fakeCall = /[{<]\s*"?(type|cible|titre|chemin|recherche|lien)"?\s*:|<\/?[a-z_]{2,20}>|action_telephone|film_disque/i.test(text);
       if (fakeCall && !forced && !noTools) { console.log("faux appel d'outil, on impose l'outil :", text.slice(0, 120)); forced = true; step--; continue; }
-      if (phoneOrder && !forced && !noTools) { forced = true; step--; continue; } // ordre sans action : on redemande en imposant l'outil
+      if (phoneOrder && !forced && !noTools) { forced = true; step--; continue; }
+      if (phoneOrder && !noTools && !forcedAny && /je ne (peux|sais) pas|impossible/i.test(text)) { console.log("refus d'un ordre, on impose un outil :", text.slice(0, 100)); forced = true; forcedAny = true; step--; continue; } // ordre sans action : on redemande en imposant l'outil
       // il ANNONCE une action (« je lance », « j'ajoute », « c'est noté »…) sans l'avoir faite : on redemande en imposant l'outil (24/12)
       const claims = /(?<![\wÀ-ÿ])(je (te |le |la |les |l')?(lance|relance|mets|remets|ajoute|rajoute|note|programme|ouvre|coupe|arr[eê]te|baisse|monte)|c'est (parti|not[ée]|fait|lanc[ée]|ajout[ée])|tout de suite)(?![\wÀ-ÿ])/i.test(text);
       if (claims && !forced && !noTools && !/\?\s*$/.test(text)) { console.log("action annoncée sans outil, on impose un outil :", text.slice(0, 100)); forced = true; forcedAny = true; step--; continue; }

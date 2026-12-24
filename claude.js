@@ -11,7 +11,7 @@
   // accepté seulement en tout début de phrase (« je t'offre… » ne doit pas le réveiller)
   // « offre / alpha » (Alfre mal articulé) seulement si c'est tout ce qui a été dit (la télé disait « offre spéciale… »)
   // (pas de \b : il ne considère pas « é » comme une lettre, « éteins-toi » n'était jamais reconnu)
-  const BYE_RE = /(?<![\wÀ-ÿ])(va te reposer|repose[- ]toi|te reposer|[ée]teins[- ]toi|ferme[- ]toi|tais[- ]toi|va dormir|au revoir|bonne nuit|merci,? c'est tout)(?![\wÀ-ÿ])/i;
+  const BYE_RE = /(?<![\wÀ-ÿ])(va te reposer|repose[- ]toi|te reposer|[ée]teins[- ]toi|[ée]teint[- ]toi|entends[- ]toi|ferme[- ]toi|tais[- ]toi|va dormir|au revoir|bonne nuit|merci,? c'est tout)(?![\wÀ-ÿ])/i;
   const WAKE_RE = /\balfred\b|^(offre|offres|alfa|alpha)$/;
   // Règles de Luka : Alfred ne parle JAMAIS quand Luka n'est pas à la maison, et ne parle que si on l'appelle
   // (ou pour un rappel/minuteur qu'on lui a demandé).
@@ -272,6 +272,8 @@
     const clean = (t) => (t ?? "").trim().replace(/^\s*(eh |hey |ok |dis )?(al)?fred[\s,.!?]*/i, "").replace(/[\s,.]*(c'est )?(à|a) toi[\s.!?]*$/i, "").trim();
     let fastD = null; // réponse déjà calculée par le chemin rapide
     try { voiceStyle = analyzeStyle(lastPcm); } catch { voiceStyle = null; }
+    // « étant » / « étant toi » chez Vosk = « éteins-toi » (3 fois le 24/12 ; Gemini avait alors inventé « mets un minuteur », « va te faire voir »)
+    if (/^(étant|éteins|éteint|étends)( toi)?$/i.test(clean(recHint))) { jStart({ qui: "?", q: "éteins-toi (Vosk : " + clean(recHint) + ")", rep: "[fermé : au revoir]" }); return hide(); }
     if (fastOn() && !pending) {
       try {
         const hint = clean(recHint);
@@ -413,7 +415,7 @@
     if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 550); return; } // après fermeture : le tableau doit être visible pour défiler
     // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
     if (BYE_RE.test(q) && q.split(/\s+/).length <= 12) { jSet({ rep: "[fermé : au revoir]" }); return hide(); }
-    if (q.split(/\s+/).length <= 6 && /(?<![\wÀ-ÿ])(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|c'est bon merci|ça suffit|au revoir|bonne nuit|[ée]teins[- ]toi|va dormir|dodo)(?![\wÀ-ÿ])|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) { jSet({ rep: "[fermé : arrêt demandé]" }); return hide(); }
+    if (q.split(/\s+/).length <= 6 && /(?<![\wÀ-ÿ])(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|c'est bon merci|ça suffit|au revoir|bonne nuit|[ée]teins[- ]toi|[ée]teint[- ]toi|entends[- ]toi|va dormir|dodo)(?![\wÀ-ÿ])|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) { jSet({ rep: "[fermé : arrêt demandé]" }); return hide(); }
     // réponse longue (recherche web, action) : il dit qu'il s'en occupe, pour ne pas laisser un blanc
     const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { playFiller(); timing("phrase d'attente"); } }, 2500); // voix d'Alfred (Microsoft), plus la voix robotique du téléphone
     try {
@@ -531,7 +533,13 @@
         return pcCmd(a);
       }
       case "ordi": case "film_ordi": return pcCmd(a);
-      case "appli_tele": return pcCmd({ ...a, cible: "salon" });
+      case "appli_tele": {
+        if (a.cible === "portable" || a.cible === "fixe") { // sur l'ordinateur : le site dans le navigateur (24/12 : « TF1+ sur le PC » partait sur la télé)
+          const lien = { netflix: "https://www.netflix.com/", francetv: "https://www.france.tv/", m6: "https://www.m6.fr/", tf1: "https://www.tf1.fr/" }[a.appli];
+          return lien ? pcCmd({ type: "film_ordi", cible: a.cible, lien }) : "Je ne connais pas cette plateforme.";
+        }
+        return pcCmd({ ...a, cible: "salon" });
+      }
       case "film_disque": return a.chemin ? pcCmd(a) : (window.disqueLancer?.(a) ?? "Je n'ai pas encore le catalogue du disque.");
     }
     return "";
