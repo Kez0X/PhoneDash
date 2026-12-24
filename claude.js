@@ -15,7 +15,22 @@
   const WAKE_RE = /\balfred\b|^(offre|offres|alfa|alpha)$/;
   // Règles de Luka : Alfred ne parle JAMAIS quand Luka n'est pas à la maison, et ne parle que si on l'appelle
   // (ou pour un rappel/minuteur qu'on lui a demandé).
-  const allowed = () => window.lukaHome ? window.lukaHome() : false;
+  const allowed = () => window.lukaHome ? window.lukaHome() : false; // seulement quand Luka est là (Alexandrine ne veut pas s'en servir)
+  // ---------- Réglages (page « Réglages d'Alfred », localStorage alfred-settings) ----------
+  const SET_DEF = { vol: 1, soir: 0.5, soirDebut: 19, nuitDebut: 23, nuitFin: 6, micGain: 4, patience: 1.4, distance: true };
+  let setCache = null;
+  const set = () => setCache ??= (() => { let S = {}; try { S = JSON.parse(localStorage.getItem("alfred-settings") || "{}"); } catch {}
+    if (S.vol == null && localStorage.getItem("alfred-voice-vol")) S.vol = +localStorage.getItem("alfred-voice-vol"); return { ...SET_DEF, ...S }; })();
+  window.alfredSettings = {
+    get: () => ({ ...set() }), defaults: () => ({ ...SET_DEF }),
+    save(patch) { const S = { ...set(), ...patch }; localStorage.setItem("alfred-settings", JSON.stringify(S)); if (patch.vol != null) { localStorage.setItem("alfred-voice-vol", S.vol); tempVoice = null; } setCache = null; if (patch.micGain != null) window.alfredMicGain?.(S.micGain); return { ...S }; },
+  };
+  // ---------- Journal permanent (200 derniers échanges, page de réglages) ----------
+  let jCur = null;
+  const jSave = () => { try { const L = JSON.parse(localStorage.getItem("alfred-journal") || "[]"); if (jCur && !jCur.saved) { L.push(jCur); jCur.saved = true; } else if (jCur) L[L.length - 1] = jCur; localStorage.setItem("alfred-journal", JSON.stringify(L.slice(-200))); } catch {} };
+  const jStart = (o) => { jCur = { t: new Date().toLocaleString("fr-FR"), ...o }; jSave(); };
+  const jSet = (o) => { if (!jCur) return; Object.assign(jCur, o); jSave(); };
+  window.alfredJournal = () => JSON.parse(localStorage.getItem("alfred-journal") || "[]");
   const silentLog = (m) => { const L = (window.__silentLog ??= []); L.push(new Date().toLocaleTimeString() + " " + m); if (L.length > 100) L.shift();
     try { const S = JSON.parse(localStorage.getItem("alfred-silent") || "[]"); S.push(new Date().toLocaleString("fr-FR") + " " + m); localStorage.setItem("alfred-silent", JSON.stringify(S.slice(-40))); } catch {} };
   const VOSK_JS = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js";
@@ -138,7 +153,7 @@
     return new Promise((resolve) => {
       if (!wake) return resolve(null);
       recHint = "";
-      rec = { t0: Date.now(), endSilence: short ? 700 : 950, minStart: short ? 1 : 2, minVoice: short ? 2 : 4, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
+      rec = { t0: Date.now(), endSilence: short ? 900 : Math.round(set().patience * 1000), minStart: short ? 1 : 2, minVoice: short ? 2 : 4, chunks: [], started: false, silent: 0, waited: 0, floor: null, calib: [], resolve, waitMs, total: 0 };
       if (pre?.length) { // on garde ce son et on considère que la personne parle déjà
         rec.chunks = pre.map((c) => c.data); rec.calib = [0, 0, 0]; rec.floor = Math.min(noiseFloor(), 0.02);
         rec.started = true; rec.loudN = Math.max(rec.minVoice, pre.filter((c) => c.rms > Math.max(rec.floor * 2.5, 0.025)).length);
@@ -177,11 +192,11 @@
     const vAvg = R.vN >= 3 ? R.vSum / R.vN : 0;
     if (R.started && vAvg && rawRms < vAvg * 0.3) R.rawSilent = (R.rawSilent || 0) + dt; else if (R.started) R.rawSilent = 0;
     const why = !R.started ? "" : R.kw ? "mot-clé" : R.silent > R.endSilence ? "silence" : R.rawSilent > R.endSilence ? "silence relatif"
-      : R.voskEnd && (R.silent > 350 || R.rawSilent > 350) ? "fin Vosk" : R.total > 15000 ? "15 s" : "";
-    const done = !!why || R.total > 20000;
+      : R.voskEnd && (R.silent > R.endSilence * 0.75 || R.rawSilent > R.endSilence * 0.75) ? "fin Vosk" : R.total > 30000 ? "30 s" : "";
+    const done = !!why || R.total > 32000; // (avant : Vosk + 0,35 s de calme coupait sur une simple respiration, et 15 s maximum)
     if (done) R.why = why;
     if (!R.started && R.waited > R.waitMs) { rec = null; return R.resolve(null); }
-    if (done) { rec = null; lastLevel = voiceLevel(R); timing(`fin de phrase (${R.why || "max"}) après ${((Date.now() - R.t0) / 1000).toFixed(1)} s d'écoute`); R.resolve(R.loudN >= R.minVoice ? toWav(R.chunks, rate) : null); } // trop peu de voix : du bruit, on n'envoie rien
+    if (done) { rec = null; lastLevel = voiceLevel(R); jLast = { why: R.why || "max", dur: +((Date.now() - R.t0) / 1000).toFixed(1) }; timing(`fin de phrase (${R.why || "max"}) après ${((Date.now() - R.t0) / 1000).toFixed(1)} s d'écoute`); R.resolve(R.loudN >= R.minVoice ? toWav(R.chunks, rate) : null); } // trop peu de voix : du bruit, on n'envoie rien
   }
   function toWav(chunks, rate) { // 16 kHz mono, 16 bits
     const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
@@ -207,9 +222,10 @@
   // Chronométrage d'une demande (window.__timing) : fin de phrase → transcription → réponse → voix
   let tMark = 0;
   function timing(m) { const now = Date.now(), L = (window.__timing ??= []); if (/^fin de phrase/.test(m)) tMark = now; L.push(`${new Date().toLocaleTimeString()} +${((now - tMark) / 1000).toFixed(1)} s ${m}`); if (L.length > 120) L.shift(); }
-  let rounds = 0, speaker = "", lastPcm = null, voiceNote = "", lastLevel = null;
+  let rounds = 0, speaker = "", lastPcm = null, voiceNote = "", lastLevel = null, jLast = null;
   const PAGE_RE = {
     Accueil: /\b(accueil|d[ée]but|principale?|m[ée]t[ée]o|tenue)/i,
+    "Réglages": /\b(r[ée]glages?|param[eè]tres)/i,
     Trafic: /\b(trafic|tcl|bus|m[ée]tro|tram|transports?)/i,
     Agenda: /\b(agenda|calendrier|planning|rendez-vous|rdv)/i,
     Maison: /\b(maison|freebox|box|t[ée]l[ée]s?|fire)/i,
@@ -288,6 +304,8 @@
     }
     if (voiceStyle) voiceNote += ` [style ${voiceStyle.style} voisé ${voiceStyle.voiced.toFixed(2)} f0 ${Math.round(voiceStyle.f0)}]`;
     window.__lastQuestion = q;
+    jStart({ qui: speaker || "?", q: q || "(rien compris)", fin: jLast?.why, duree: jLast?.dur, niveau: lastLevel ? +(lastLevel.voice * 1000).toFixed(1) : null, habituel: +(+(localStorage.getItem("alfred-level-usual") || 0) * 1000).toFixed(1) || null, volume: +(voiceVol() * hourGain() * styleGain() * distFactor()).toFixed(2), style: voiceStyle?.style });
+    if (q) learnLevel(lastLevel?.voice);
     try { const L = JSON.parse(localStorage.getItem("alfred-heard") || "[]"); L.push(new Date().toLocaleString("fr-FR") + " · " + (speaker || "?") + voiceNote + (lastLevel ? ` [niveau ${(lastLevel.voice * 1000).toFixed(1)} → voix ×${distFactor().toFixed(2)}]` : "") + " · " + (q || "(rien compris)"));
       (window.__levels ??= []).push({ t: new Date().toLocaleTimeString(), ...lastLevel, q: q.slice(0, 40) }); localStorage.setItem("alfred-heard", JSON.stringify(L.slice(-30))); } catch {}
     if (!open) return;
@@ -389,10 +407,10 @@
     const page = pageFor(q);
     if (page) { hide(); setTimeout(() => window.dashGoTo?.(page), 550); return; } // après fermeture : le tableau doit être visible pour défiler
     // garde-fou : « stop », « arrête », « remets le dashboard »… → on ferme tout de suite, sans réponse
-    if (BYE_RE.test(q) && q.split(/\s+/).length <= 12) return hide();
-    if (q.split(/\s+/).length <= 5 && /\b(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|au revoir|bonne nuit)\b|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) return hide();
+    if (BYE_RE.test(q) && q.split(/\s+/).length <= 12) { jSet({ rep: "[fermé : au revoir]" }); return hide(); }
+    if (q.split(/\s+/).length <= 6 && /(?<![\wÀ-ÿ])(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|c'est bon merci|ça suffit|au revoir|bonne nuit|[ée]teins[- ]toi|va dormir|dodo)(?![\wÀ-ÿ])|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) { jSet({ rep: "[fermé : arrêt demandé]" }); return hide(); }
     // réponse longue (recherche web, action) : il dit qu'il s'en occupe, pour ne pas laisser un blanc
-    const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, voiceVol() * hourGain() * styleGain() * (0.35 + 0.65 * distT())); if (voiceStyle?.style === "chuchote") u.rate = 0.95; speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
+    const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, 0.7 * voiceVol() * hourGain() * styleGain() * distFactor()); if (voiceStyle?.style === "chuchote") u.rate = 0.95; speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
     try {
       // chemin rapide : la réponse est déjà là (calculée en même temps que la transcription)
       let d = pre ?? await fetch(RELAY, {
@@ -408,7 +426,7 @@
       clearTimeout(filler);
       timing("réponse de Gemini reçue");
       if (d.error) throw new Error(d.error);
-      if (/^\s*(\[[^\]]*\]\s*)?\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }
+      if (/^\s*(\[[^\]]*\]\s*)?\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); jSet({ rep: "[silence : pas pour moi]" }); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
       pending = d.ok.confirm ?? null;
       if (d.ok.films?.length) window.cineRender?.(d.ok.films);
@@ -512,11 +530,11 @@
   let actx = null, speakId = 0, curSrc = null, lastSaid = "", cutOff = false;
   // Volume de sa voix : temporaire (cette conversation) sauf si on demande un réglage permanent
   let tempVoice = null;
-  const voiceVol = () => tempVoice ?? +(localStorage.getItem("alfred-voice-vol") || 1);
+  const voiceVol = () => tempVoice ?? set().vol;
   // Horaires choisis par Luka (23/12) : silence complet de 23 h à 6 h (il n'écoute plus son nom, minuteurs et alarmes sonnent quand même),
-  // voix à moitié moins forte de 19 h à 23 h.
-  const nightSilent = () => { const h = new Date().getHours(); return h >= 23 || h < 6; };
-  const hourGain = () => (new Date().getHours() >= 19 ? 0.5 : 1);
+  // voix moins forte le soir à partir de 19 h. Tout est réglable sur la page « Réglages d'Alfred ».
+  const nightSilent = () => { const h = new Date().getHours(), S = set(); return S.nuitDebut > S.nuitFin ? h >= S.nuitDebut || h < S.nuitFin : h >= S.nuitDebut && h < S.nuitFin; };
+  const hourGain = () => { const h = new Date().getHours(), S = set(); return h >= S.soirDebut || h < S.nuitFin ? S.soir : 1; };
   window.alfredNightSilent = nightSilent;
   // ---------- Style de la voix (chuchoté / normal / fort), indépendant de la distance ----------
   // Un chuchotement n'a pas de vibration des cordes vocales (pas de hauteur de voix mesurable) ;
@@ -548,15 +566,19 @@
   }
   // Volume selon la distance : niveau de la voix mesuré au micro (test du 20/12 : bureau ≈ 100–125, canapé ≈ 20–55).
   // ×1 de près, puis plus fort quand on s'éloigne, jusqu'à ×1,8. Référence réglable : localStorage alfred-near-level.
+  // 24/12 : comparé à TON niveau habituel (moyenne glissante), pas à une valeur fixe → baisser le micro ne le fait plus crier ;
+  // effet limité à ±20 % (avant : jusqu'à ×1,8, plus ×1,5 quand il croyait qu'on parlait fort).
   function distFactor() {
-    const lv = lastLevel?.voice; if (!lv) return 1;
-    // volume attendu de près selon le style : on chuchote ~4× moins fort, on parle fort ~2× plus fort
-    const k = voiceStyle?.style === "chuchote" ? 0.25 : voiceStyle?.style === "fort" ? 2 : 1;
-    const near = +(localStorage.getItem("alfred-near-level") || 0.065) * k;
-    return Math.min(1.8, Math.max(1, Math.sqrt(near / lv)));
+    const lv = lastLevel?.voice; if (!lv || !set().distance || voiceStyle?.style === "chuchote") return 1;
+    const usual = +(localStorage.getItem("alfred-level-usual") || 0) || lv;
+    return Math.min(1.2, Math.max(0.85, Math.sqrt(usual / lv)));
   }
-  const styleGain = () => voiceStyle?.style === "chuchote" ? 0.35 : voiceStyle?.style === "fort" ? 1.5 : 1; // il chuchote si on chuchote
-  const distT = () => (distFactor() - 1) / 0.8; // 0 = tout près, 1 = loin (canapé)
+  function learnLevel(lv) { // niveau habituel de la voix au micro (s'adapte tout seul au réglage du micro)
+    if (!lv || voiceStyle?.style === "chuchote") return;
+    const u = +(localStorage.getItem("alfred-level-usual") || 0);
+    localStorage.setItem("alfred-level-usual", (u ? u * 0.85 + lv * 0.15 : lv).toFixed(5));
+  }
+  const styleGain = () => voiceStyle?.style === "chuchote" ? 0.4 : 1; // il chuchote si on chuchote
   function voiceVolume(q) {
     const t = q.toLowerCase();
     // sa voix seulement si on parle de sa voix (« parle moins fort ») ; « le son », « le volume » = la musique
@@ -571,7 +593,7 @@
     else if (/moins fort|baisse|diminue|trop fort|doucement|plus bas/.test(t)) v -= /beaucoup|bien moins/.test(t) ? 0.4 : 0.2;
     else return null;
     v = Math.round(Math.min(1.8, Math.max(0.25, v)) * 100) / 100;
-    if (/d[ée]finitiv|toujours|tout le temps|à chaque fois|d[ée]sormais|dor[ée]navant|à partir de maintenant|pour de bon|r[ée]glage/.test(t)) { localStorage.setItem("alfred-voice-vol", v); tempVoice = null; return v < old ? "C'est noté, je parlerai moins fort désormais." : "C'est noté, je parlerai plus fort désormais."; }
+    if (/d[ée]finitiv|toujours|tout le temps|à chaque fois|d[ée]sormais|dor[ée]navant|à partir de maintenant|pour de bon|r[ée]glage/.test(t)) { window.alfredSettings.save({ vol: v }); tempVoice = null; return v < old ? "C'est noté, je parlerai moins fort désormais." : "C'est noté, je parlerai plus fort désormais."; }
     tempVoice = v;
     return v >= 1.8 ? "Je ne peux pas parler plus fort." : v <= 0.25 ? "Je parle le plus bas possible." : `D'accord, je parle ${v < old ? "moins" : v > old ? "plus" : "aussi"} fort. Comme ça, c'est mieux ?`;
   }
@@ -590,7 +612,7 @@
       if (id !== speakId) return ok();
       const ctx = audio(); ctx.resume();
       const src = ctx.createBufferSource(), an = ctx.createAnalyser(), g = ctx.createGain(); an.fftSize = 256;
-      g.gain.value = voiceVol() * hourGain() * styleGain() * (0.55 + 0.85 * distT()); // voix Gemini : 55 % de près → 140 % de loin
+      g.gain.value = voiceVol() * hourGain() * styleGain() * distFactor(); // voix Microsoft / Gemini
       src.buffer = buf; src.connect(an).connect(g).connect(ctx.destination);
       curSrc = src; bargeStart();
       const data = new Uint8Array(an.fftSize);
@@ -635,7 +657,7 @@
   function androidSayOne(msg) {
     return new Promise((ok) => {
       const u = new SpeechSynthesisUtterance(msg);
-      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, voiceVol() * hourGain() * styleGain() * (0.35 + 0.65 * distT())); if (voiceStyle?.style === "chuchote") u.rate = 0.95; // voix du téléphone (max 1) : 35 % de près → 100 % de loin
+      u.lang = "fr-FR"; u.rate = 1.05; u.volume = Math.min(1, 0.7 * voiceVol() * hourGain() * styleGain() * distFactor()); if (voiceStyle?.style === "chuchote") u.rate = 0.95; // voix du téléphone (max 1) : 35 % de près → 100 % de loin
       u.onstart = () => bargeStart();
       const v = speechSynthesis.getVoices().find((x) => x.lang?.replace("_", "-").startsWith("fr-FR"));
       if (v) u.voice = v;
@@ -645,6 +667,7 @@
     });
   }
   async function say(msg, thenListen, noAutoClose) {
+    if (jCur && !jCur.rep && msg) jSet({ rep: String(msg).slice(0, 160) });
     if (!open) return;
     msg = msg.replace(/\bLuka\b/g, "Lucas"); // prononciation : « Lu-ka » (u français), jamais « Louka »
     const id = ++speakId;
@@ -730,6 +753,8 @@
     show(); chime(); say(msg, false);
   };
   // test : simuler une phrase entendue (ex. depuis le débogage USB)
+  // page de réglages : « Tester sa voix » (même s'il est en heures de silence ou que personne n'a parlé)
+  window.alfredTestVoice = (msg) => { if (open) return; show(); say(msg || "Voilà comment je parle en ce moment. C'est bien comme ça ?", false); };
   window.doomHear = (q) => { if (!open) show(); clearTimeout(closeTimer); think(q); };
   window.doomState = () => ({ open, pending, rounds, speaker, log: window.__doomLog, barge: window.__bargeLog, voice: voiceVol() });
 
@@ -798,7 +823,7 @@
           if (final && rec.started && !/^(alfred|\[unk\])$/.test(t.trim())) rec.voskEnd = true;
         } if (t) { (window.__heardLog ??= []).push(new Date().toLocaleTimeString() + " " + t); window.__heardLog.splice(0, window.__heardLog.length - 300); }
         if (t && window.radioPlaying?.()) { const M = (window.__musicHeard ??= []); if (M[M.length - 1]?.slice(9) !== t) M.push(new Date().toLocaleTimeString() + " " + t); if (M.length > 200) M.shift(); }
-        if (!open && Date.now() > quietUntil && (final ? WAKE_RE : /\balfred\b/).test((t || "").trim())) { if (nightSilent()) { if (Date.now() - lastIgn > 60000) { lastIgn = Date.now(); silentLog("réveil ignoré (nuit, 23 h – 6 h) : " + t); } } else if (allowed()) call(); else if (Date.now() - lastIgn > 60000) { lastIgn = Date.now(); silentLog("réveil ignoré (Luka absent) : " + t); } } };
+        if (!open && Date.now() > quietUntil && (final ? WAKE_RE : /\balfred\b/).test((t || "").trim())) { if (nightSilent()) { if (Date.now() - lastIgn > 60000) { lastIgn = Date.now(); silentLog("réveil ignoré (nuit) : " + t); jStart({ q: t, rep: "[réveil ignoré : heures de silence]" }); jCur = null; } } else if (allowed()) call(); else if (Date.now() - lastIgn > 60000) { lastIgn = Date.now(); silentLog("réveil ignoré (Luka absent) : " + t); jStart({ q: t, rep: "[réveil ignoré : Luka absent]" }); jCur = null; } } };
       freshRecognizer = () => { try { r?.remove?.(); } catch {} r = music ? new m.KaldiRecognizer(ctx.sampleRate, JSON.stringify(["alfred", "[unk]"])) : new m.KaldiRecognizer(ctx.sampleRate); hook(r); if (wake) wake.r = r; };
       freshRecognizer();
       const node = ctx.createScriptProcessor(4096, 1, 1);
@@ -814,7 +839,7 @@
       };
       // Micro plus sensible : on amplifie le son avant la reconnaissance du mot de réveil
       // gain fort (×10) pour entendre à 1–2 m, puis compresseur pour ne pas saturer quand on parle près
-      const gain = ctx.createGain(); gain.gain.value = 4;
+      const gain = ctx.createGain(); gain.gain.value = set().micGain; window.alfredMicGain = (v) => { gain.gain.value = +v || 4; };
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -24; comp.knee.value = 20; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.25;
       const src = ctx.createMediaStreamSource(stream);
