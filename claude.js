@@ -415,7 +415,7 @@
     if (BYE_RE.test(q) && q.split(/\s+/).length <= 12) { jSet({ rep: "[fermé : au revoir]" }); return hide(); }
     if (q.split(/\s+/).length <= 6 && /(?<![\wÀ-ÿ])(stop|arr[eê]te|arr[eê]tez|tais[- ]toi|chut|ferme|quitte|annule|laisse tomber|merci,? c'est tout|c'est bon merci|ça suffit|au revoir|bonne nuit|[ée]teins[- ]toi|va dormir|dodo)(?![\wÀ-ÿ])|(re)?mets? (le |la )?(dash|tableau|écran)/i.test(q)) { jSet({ rep: "[fermé : arrêt demandé]" }); return hide(); }
     // réponse longue (recherche web, action) : il dit qu'il s'en occupe, pour ne pas laisser un blanc
-    const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { const u = new SpeechSynthesisUtterance(["Je regarde ça.", "Une seconde.", "Je m'en occupe."][Math.floor(Math.random() * 3)]); u.lang = "fr-FR"; u.volume = Math.min(1, 0.7 * voiceVol() * hourGain() * styleGain() * distFactor()); if (voiceStyle?.style === "chuchote") u.rate = 0.95; speechSynthesis.speak(u); timing("phrase d'attente"); } }, 2500);
+    const filler = setTimeout(() => { if (open && ui.dataset.state === "think") { playFiller(); timing("phrase d'attente"); } }, 2500); // voix d'Alfred (Microsoft), plus la voix robotique du téléphone
     try {
       // chemin rapide : la réponse est déjà là (calculée en même temps que la transcription)
       let d = pre ?? await fetch(RELAY, {
@@ -434,6 +434,12 @@
       if (/^\s*(\[[^\]]*\]\s*)?\W*silence\W*$/i.test(d.ok.text || "") && !d.ok.local && !d.ok.confirm) { silentLog("pas pour moi : " + q); jSet({ rep: "[silence : pas pour moi]" }); history.push({ role: "user", text: q }, { role: "model", text: "[silence]" }); return hide(); }
       history.push({ role: "user", text: q }, { role: "model", text: d.ok.text });
       pending = d.ok.confirm ?? null;
+      // ajouter un rendez-vous / une tâche : fait tout de suite, sans « tu confirmes ? » (Luka, 24/12 : « quand il dit je fais ça, il faut qu'il le fasse »)
+      if (pending && /^add_(event|task)$/.test(pending.kind)) {
+        const op = pending; pending = null;
+        try { const r = await post({ action: "do", op }); window.__doomLog = { op, d: r }; if (r.error) throw new Error(r.error); setTimeout(() => window.dispatchEvent(new Event("dash:refresh")), 1500); return say(r.ok.text || "C'est noté.", true); }
+        catch (e) { window.__doomLog = { op, err: String(e) }; return say("Je n'ai pas réussi à l'ajouter, désolé.", true); }
+      }
       if (d.ok.films?.length) window.cineRender?.(d.ok.films);
       if (d.ok.local) { // Gemini demande une action sur le téléphone
         const said = await doLocal(d.ok.local);
@@ -603,6 +609,17 @@
     return v >= 1.8 ? "Je ne peux pas parler plus fort." : v <= 0.25 ? "Je parle le plus bas possible." : `D'accord, je parle ${v < old ? "moins" : v > old ? "plus" : "aussi"} fort. Comme ça, c'est mieux ?`;
   }
   const audio = () => (actx ??= new AudioContext());
+  // phrases d'attente préparées à l'avance avec SA voix (24/12 : la voix robotique du téléphone revenait quand il réfléchissait)
+  const FILL = ["Je regarde ça.", "Une seconde.", "Je m'en occupe."], fillBufs = {};
+  const prepFill = () => FILL.forEach((t) => { if (!fillBufs[t]) ttsBuf(t).then((b) => (fillBufs[t] = b)).catch(() => {}); });
+  setTimeout(prepFill, 20000); setInterval(prepFill, 30 * 60000);
+  function playFiller() {
+    const ready = FILL.filter((t) => fillBufs[t]); if (!ready.length) return; // pas encore prêtes : il se tait plutôt que de parler en robot
+    const ctx = audio(); ctx.resume();
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    g.gain.value = voiceVol() * hourGain() * styleGain() * distFactor();
+    src.buffer = fillBufs[ready[Math.floor(Math.random() * ready.length)]]; src.connect(g).connect(ctx.destination); src.start();
+  }
   async function ttsBuf(t) {
     const d = await post({ action: "tts", text: t });
     if (d.error) throw new Error(d.error);

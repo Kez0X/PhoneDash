@@ -193,7 +193,12 @@
 
   // ---------- lecture ----------
   const PCS = { portable: { mac: "ba:b5:82:a8:b4:74", nom: "le PC portable" }, fixe: { mac: "a8:6d:aa:52:7a:42", nom: "le PC fixe" } };
+  let salonVu = null; // dernier signe de vie du relais du salon (Termux sur le téléphone du tableau de bord)
+  const salonMort = () => !!salonVu && Date.now() - salonVu > 25 * 60000;
+  const SALON_KO = "La télé ne répond pas : le relais du salon est arrêté sur le téléphone du tableau de bord. Ouvre Termux dessus, il repartira tout seul.";
+  window.filmsSalonOk = () => !salonMort();
   async function playOn(cible, chemin, titre, suite = []) {
+    if (cible === "salon" && salonMort()) return SALON_KO;
     if (cible === "ici") { // ce téléphone : VLC lit le fichier sur le partage Windows de la Freebox
       const path = ("DD Alexandrine/" + chemin).split("/").map(encodeURIComponent).join("/");
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -222,12 +227,14 @@
   // une offre d'une plateforme (france.tv, TF1+, M6+, Netflix) : sur le PC en plein écran, dans l'appli de la télé, ou ici
   const TV_APPS = [["netflix", "Netflix"], ["francetv", "france.tv"], ["m6", "M6+"], ["tf1", "TF1+"]];
   async function tvApp(nom) {
+    if (salonMort()) return SALON_KO;
     const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible: "salon", cmd: "appli", nom }).catch((e) => ({ error: e.message }));
     return d.error ? "Je n'ai pas réussi à joindre la télé du salon." : `J'ouvre ${TV_APPS.find((a) => a[0] === nom)?.[1] ?? nom} sur la télé.`;
   }
   async function openOffer(cible, lien, titre) {
     if (cible === "ici") { window.open(lien, "_blank", "noopener"); return `J'ouvre « ${titre} »…`; }
     if (cible === "salon") {
+      if (salonMort()) return SALON_KO;
       const d = await post({ action: "pc", topic: localStorage.getItem("pc-topic") || "", cible: "salon", cmd: "ouvrir", url: lien, title: titre }).catch((e) => ({ error: e.message }));
       return d.error ? (/lien refus/.test(d.error) ? "Cette plateforme-là ne s'ouvre pas sur la télé." : "Je n'ai pas réussi à joindre la télé du salon.") : `J'ouvre « ${titre} » sur la télé (si l'appli n'arrive pas sur le film, cherche-le avec la télécommande).`;
     }
@@ -552,7 +559,9 @@
       let changed = await syncWatched();
       const d = await post({ action: "etat" }).catch(() => null);
       const now = nowAll();
+      if (d?.ok?._vivant) salonVu = d.ok._vivant.salon || 0;
       for (const [cible, s] of Object.entries(d?.ok ?? {})) {
+        if (cible === "_vivant") continue;
         if (!s.chemin) { if (now[cible] && (now[cible].t || 0) < s.t) { setNow(cible, null); changed = true; } continue; }
         const it = (cat?.items ?? []).find((x) => x.type === "serie" ? x.eps.some((e) => e.chemin === s.chemin) : x.chemin === s.chemin);
         if (!it) continue;

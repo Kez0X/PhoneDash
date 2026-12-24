@@ -658,7 +658,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
     { inlineData: { mimeType: "audio/wav", data: audio } },
     { text: `Ci-dessus : ce que la personne vient de te dire, à voix haute. Écoute bien le son. Commence TOUJOURS ta réponse par une ligne « ENTENDU: » suivie de ses paroles exactes, mot pour mot, en français (orthographe des noms propres seulement s'ils sont clairement prononcés : Alfred, Oullins, TCL, FIP, Freebox, PrepMyMeal ; rien après « ENTENDU: » s'il n'y a pas de parole compréhensible), puis, à la ligne, ta réponse (ou l'appel d'outil).` },
   ] : [{ text: question }] }];
-  let searches = 0, noTools = false, forced = false;
+  let searches = 0, noTools = false, forced = false, forcedAny = false;
   // Un ordre clair pour le téléphone (volume, radio, minuteur, alarme) : Gemini doit passer par l'outil,
   // sinon il lui arrive de répondre « c'est fait » sans rien faire.
   // « Mais sur la télé… » : la transcription confond souvent « mets » et « mais » en début de phrase
@@ -677,7 +677,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
           systemInstruction: { parts: [{ text: system }] },
           contents,
           ...(noTools ? {} : { tools: [{ functionDeclarations: [...(ag ? TOOLS[0].functionDeclarations : []), SEARCH_DECL, PAGE_DECL, PHONE_DECL, FILM_DECL] }] }),
-          ...(forced && !noTools ? { toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["action_telephone"] } } } : {}),
+          ...(forced && !noTools ? { toolConfig: { functionCallingConfig: forcedAny ? { mode: "ANY" } : { mode: "ANY", allowedFunctionNames: ["action_telephone"] } } } : {}),
                     generationConfig: { maxOutputTokens: 2048, temperature: 0.6, ...(think ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
       }); } catch (e) { errs.push(`${model} : ${(e as Error).name}`); console.log("gemini", model, "échec", (e as Error).message); break; }
@@ -686,7 +686,7 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
       if (!r.ok) { errs.push(`${model}${think ? "" : "-vite"} : ${String(d?.error?.message ?? r.status).slice(0, 90)}`); break; }
       const parts = d.candidates?.[0]?.content?.parts ?? [];
       if (audio) for (const p of parts) if (typeof p.text === "string") {
-        const m = p.text.match(/^\s*ENTENDU\s*:[ \t]*(.*)$/m);
+        const m = p.text.match(/^\s*\**\s*ENTEND\w{0,3}\s*\**\s*:[ \t]*(.*)$/mi); // « ENTENDI: », « **Entendu** : »… (24/12)
         if (m) { heardMark = true; if (!heard) heard = m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, ""); p.text = p.text.replace(m[0], "").trim(); }
       }
       const call = parts.find((p: any) => p.functionCall)?.functionCall;
@@ -718,6 +718,9 @@ Les transcriptions de la voix peuvent contenir des erreurs : devine le sens le p
       const fakeCall = /[{<]\s*"?(type|cible|titre|chemin|recherche|lien)"?\s*:|<\/?[a-z_]{2,20}>|action_telephone|film_disque/i.test(text);
       if (fakeCall && !forced && !noTools) { console.log("faux appel d'outil, on impose l'outil :", text.slice(0, 120)); forced = true; step--; continue; }
       if (phoneOrder && !forced && !noTools) { forced = true; step--; continue; } // ordre sans action : on redemande en imposant l'outil
+      // il ANNONCE une action (« je lance », « j'ajoute », « c'est noté »…) sans l'avoir faite : on redemande en imposant l'outil (24/12)
+      const claims = /(?<![\wÀ-ÿ])(je (te |le |la |les |l')?(lance|relance|mets|remets|ajoute|rajoute|note|programme|ouvre|coupe|arr[eê]te|baisse|monte)|c'est (parti|not[ée]|fait|lanc[ée]|ajout[ée])|tout de suite)(?![\wÀ-ÿ])/i.test(text);
+      if (claims && !forced && !noTools && !/\?\s*$/.test(text)) { console.log("action annoncée sans outil, on impose un outil :", text.slice(0, 100)); forced = true; forcedAny = true; step--; continue; }
       return R({ text: text || "Désolé, je n'ai pas de réponse.", model, think, ...(films.length ? { films } : {}) });
     }
   }
@@ -866,17 +869,19 @@ Deno.serve(async (req) => {
     if (!/^alfred-pc-[a-z0-9]{12}$/.test(topic)) return json({ error: "PC non relié" }, 400);
     const r = await fetch(`https://ntfy.sh/${topic}-etat/json?poll=1&since=12h`).catch(() => null);
     if (!r?.ok) return json({ error: "ntfy " + (r?.status ?? "réseau") }, 502);
-    const out: Record<string, unknown> = {};
+    const out: Record<string, unknown> = {}, vivant: Record<string, number> = {};
     for (const line of (await r.text()).split("\n")) {
       try {
         const e = JSON.parse(line); if (e.event !== "message") continue;
         const m = JSON.parse(e.message);
         if (!/^(fixe|portable|salon)$/.test(m.cible)) continue;
+        vivant[m.cible] = Number(e.time) * 1000; // tout message prouve que le relais tourne
+        if (m.vivant) continue;
         const chemin = typeof m.chemin === "string" && /^(Film|Film Luka)\//.test(m.chemin) && m.chemin.length < 600 ? m.chemin : null;
         out[m.cible] = { chemin, t: Number(e.time) * 1000 };
       } catch { /* ligne illisible */ }
     }
-    return json({ ok: out });
+    return json({ ok: { ...out, _vivant: vivant } });
   }
   if (body.action === "pc") { // commandes vers les ordinateurs (canal ntfy secret, écouté par alfred-pc sur chaque ordi)
     // canal des PC : envoyé par le tableau de bord, sinon celui du secret PC_TOPIC (pour l'appli « Nos films » des téléphones)

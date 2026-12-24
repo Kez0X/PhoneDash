@@ -179,6 +179,16 @@ def report(chemin):
         log(f"état non envoyé : {ex}")
 
 
+def heartbeat_loop():
+    """Signe de vie toutes les 10 min : l'appli et Alfred préviennent si le relais s'est arrêté (Android l'a tué le 24/12)."""
+    while True:
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{TOPIC}-etat", data=json.dumps({"cible": "salon", "vivant": 1}).encode(), method="POST"), timeout=15)
+        except OSError:
+            pass
+        time.sleep(600)
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
@@ -208,6 +218,7 @@ def main():
     since, seen = "90s", set()
     log("démarrage (salon)")
     threading.Thread(target=watch_loop, daemon=True).start()
+    threading.Thread(target=heartbeat_loop, daemon=True).start()
     while True:
         try:
             with urllib.request.urlopen(f"https://ntfy.sh/{TOPIC}/json?since={since}", timeout=120) as r:
