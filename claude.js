@@ -283,7 +283,12 @@
         const heard = clean(d.ok?.heard);
         // On n'utilise la réponse rapide que si Gemini a bien transcrit. Transcription vide alors que le téléphone a
         // entendu des mots (ou que Gemini répond quand même) : on ne jette pas la phrase, on repasse par l'ancien chemin.
-        if (!d.error && heard) { q = heard; fastD = d; }
+        // Gemini recopie parfois la question PRÉCÉDENTE quand le son est confus (24/12 : « il fera quel temps demain ? » deux fois) → ancien chemin
+        const prevQ = clean([...history].reverse().find((m) => m.role === "user")?.text);
+        if (!d.error && heard && prevQ && heard.toLowerCase() === prevQ.toLowerCase()) (window.__fastErr ??= []).push(new Date().toLocaleTimeString() + " question précédente recopiée → ancien chemin");
+        else if (!d.error && heard) { q = heard; fastD = d; }
+        // Pas de transcription, mais une action claire (24/12 : « mets un minuteur de 2 minutes » → minuteur 120 s, jeté puis mal retranscrit) : on la garde
+        else if (!d.error && d.ok?.local && hint) { q = hint; fastD = d; }
         else if (!d.error && typeof d.ok?.heard === "string" && !hint && !d.ok.local && !d.ok.confirm && !d.ok.page) { q = ""; fastD = d; } // vraiment rien dit
         else (window.__fastErr ??= []).push(new Date().toLocaleTimeString() + " " + (d.error || "transcription vide → ancien chemin"));
       } catch (e) { (window.__fastErr ??= []).push(new Date().toLocaleTimeString() + " " + e.message); }

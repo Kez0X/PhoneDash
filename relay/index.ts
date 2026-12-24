@@ -635,7 +635,7 @@ async function ask(body: any) {
   const wantsAgenda = /agenda|rendez|rdv|créneau|creneau|demain|aujourd|semaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|soir|matin|heure|tâche|tache|faire|ajout|note|rappel|déplace|deplace|décale|decale|coche|prévu|prevu|occupé|libre|planning/i.test(question + " " + history.map((h: any) => h.parts[0].text).join(" "));
   const ag = wantsAgenda ? await agendaFor().catch(() => null) : null;
   const agendaText = ag ? [
-    "Agenda principal de Luka (modifiable, références E…) :", ...ag.prim.map((e: any) => `${e.ref} : ${e.title}, ${e.allDay ? fmt(e.start) + " (journée)" : fmt(e.start) + " → " + e.end.slice(11, 16)}`),
+    "Agenda principal de Luka (modifiable, références E…). Un événement « (journée) » n'a pas d'heure mais occupe le jour indiqué : lis bien son titre (« le soir », « midi »…) avant de dire qu'un moment est libre :", ...ag.prim.map((e: any) => `${e.ref} : ${e.title}, ${e.allDay ? fmt(e.start) + " (journée)" : fmt(e.start) + " → " + e.end.slice(11, 16)}`),
     "Autres agendas (lecture seule) :", ...ag.others.slice(0, 25).map((e: any) => `${e.title}, ${fmt(e.start)} (${e.calendar})`),
     "Tâches à faire (références T…) :", ...ag.tasks.map((t: any) => `${t.ref} : ${t.title}${t.due ? " (pour " + t.due + ")" : ""}`),
   ].join("\n") : "Agenda indisponible.";
